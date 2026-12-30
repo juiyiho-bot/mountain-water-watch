@@ -18,7 +18,7 @@ async function bits(url) {
   const x = new OffscreenCanvas(bm.width, bm.height).getContext('2d', { willReadFrequently: true }); x.drawImage(bm, 0, 0); return x.getImageData(0, 0, bm.width, bm.height);
 }
 async function idx(d) { const k = S.site.id + d; if (!S.cache.has(k)) S.cache.set(k, bits(`${S.root}/${S.site.id}/${d}_idx.png`).then(q => q.data)); try { return await S.cache.get(k); } catch (e) { S.cache.delete(k); throw e; } }
-const lakeOf = px => H.lakes(H.classify(px, S.th), S.zone, S.site.grid.w, S.site.grid.h, Math.max(1, S.minLake / 100));
+const lakeOf = px => H.lakes(H.classify(px, S.th), S.zone, S.site.grid.w, S.site.grid.h, Math.max(1, S.minLake / 100), S.wide);
 async function picture(d, layer) {
   const g = S.site.grid, c = new OffscreenCanvas(g.w, g.h), x = c.getContext('2d');
   const base = layer === 'rgb' || layer === 'cls' ? await bits(`${S.root}/${S.site.id}/${d}_rgb.jpg`) : x.createImageData(g.w, g.h), o = base.data;
@@ -59,7 +59,7 @@ async function openSite(id) {
     kpi([['影像', '尚無'], ['位置', r.exact ? '已確認' : '待確認']]); $('legend').hidden = $('swipe').hidden = true; $('attr').textContent = '湖區範圍與座標：公開資料'; bar(); home(); siteChart(); return;
   }
   try { const m = await (await fetch(`${S.root}/${id}/site.json`)).json(), z = await bits(`${S.root}/${id}/zone.png`); if ($('site').value !== id) return;
-    S.site = m; S.series = m.scenes; S.minLake = S.index.settings.min_lake_m2; if (r.min_lake_m2) S.minLake = r.min_lake_m2; S.zone = new Uint8Array(m.grid.w * m.grid.h); for (let i = 0; i < S.zone.length; i++) S.zone[i] = z.data[i * 4] > 127 ? 1 : 0; }
+    S.site = m; S.series = m.scenes; S.minLake = S.index.settings.min_lake_m2; if (r.min_lake_m2) S.minLake = r.min_lake_m2; S.wide = r.min_width_px || 3; S.zone = new Uint8Array(m.grid.w * m.grid.h); for (let i = 0; i < S.zone.length; i++) S.zone[i] = z.data[i * 4] > 127 ? 1 : 0; }
   catch { return say('資料載入失敗，請重新整理再試。'); }
   const g = S.site.grid, c = new OffscreenCanvas(g.w, g.h), x = c.getContext('2d'), im = x.createImageData(g.w, g.h), m = S.zone;
   for (let i = 0; i < m.length; i++) if (m[i] && !(m[i - 1] && m[i + 1] && m[i - g.w] && m[i + g.w])) im.data.set([255, 210, 63, 255], i * 4); x.putImageData(im, 0, 0); S.edge = c;

@@ -9,15 +9,16 @@
     return out;
   }
   // 湖面：zone 內容得下 3×3 像元的水面，面積達 minPx。與 core.py 的 lakes() 相同
-  function lakes(cls, zone, w, h, minPx) {
+  function lakes(cls, zone, w, h, minPx, wide = 3) {
     const m = new Uint8Array(w * h), core = new Uint8Array(w * h); let body = new Uint8Array(w * h);
     for (let i = 0; i < m.length; i++) m[i] = cls[i] === 4 && zone[i] ? 1 : 0;
     const each = (i, f) => { const x = i % w, y = (i - x) / w; for (let b = -1; b < 2; b++) for (let a = -1; a < 2; a++) { const X = x + a, Y = y + b; f(X >= 0 && Y >= 0 && X < w && Y < h ? Y * w + X : -1); } };
     for (let i = 0; i < m.length; i++) if (m[i]) { let ok = 1; each(i, j => { if (j < 0 || !m[j]) ok = 0; }); core[i] = ok; }
+    const deep = new Uint8Array(w * h); if (wide === 5) for (let i = 0; i < m.length; i++) if (core[i]) { let ok = 1; each(i, j => { if (j < 0 || !core[j]) ok = 0; }); deep[i] = ok; }
     body = core;
     for (let t = 0; t < 2; t++) { const n = body.slice(); for (let i = 0; i < m.length; i++) if (body[i]) each(i, j => { if (j >= 0 && m[j]) n[j] = 1; }); body = n; }
     const lab = new Uint8Array(w * h), out = new Uint8Array(w * h);
-    for (let s = 0; s < m.length; s++) if (body[s] && !lab[s]) { const q = [s]; lab[s] = 1; for (let k = 0; k < q.length; k++) each(q[k], j => { if (j >= 0 && body[j] && !lab[j]) { lab[j] = 1; q.push(j); } }); if (q.length >= minPx) for (const i of q) out[i] = 1; }
+    for (let s = 0; s < m.length; s++) if (body[s] && !lab[s]) { const q = [s]; lab[s] = 1; for (let k = 0; k < q.length; k++) each(q[k], j => { if (j >= 0 && body[j] && !lab[j]) { lab[j] = 1; q.push(j); } }); if (q.length >= minPx && (wide !== 5 || q.some(i => deep[i]))) for (const i of q) out[i] = 1; }
     return out;
   }
   const toMerc = (lon, lat) => [R * lon * D, R * Math.log(Math.tan(Math.PI / 4 + lat * D / 2))];

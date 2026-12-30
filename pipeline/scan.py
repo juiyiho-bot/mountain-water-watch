@@ -122,13 +122,13 @@ def scan_cell(cid, bbox, cfg, out, sites, start, end, find=source.search, reader
     def read(d):
         try:
             scl, seen = source.mosaic(days[d], "scl", g, reader, True)
-            ok = seen & ~core.clouded(scl, seen) & ~land.shade(source.sun(days[d]))
+            lit = seen & ~land.shade(source.sun(days[d])); fog = core.clouded(scl, seen); ok = lit & ~fog
             if ok.ravel()[spot].mean() < .1:
                 return d, None, None
             b = {}
             for name in BANDS:
-                b[name], m = source.mosaic(days[d], name, g, reader); ok &= m
-            w = core.water(*core.indices(*(b[n] for n in BANDS)), cfg)
+                b[name], m = source.mosaic(days[d], name, g, reader); lit &= m
+            v = core.indices(*(b[n] for n in BANDS)); w = core.water(*v, cfg); ok = lit & ~(fog & ~core.plain_water(*v, b["green"]))
             return d, ok.ravel()[spot], w.ravel()[spot]
         except Exception as e:
             print(f"  {cid} {d} 讀取失敗，下次重試：{type(e).__name__}"); return d, "retry", None

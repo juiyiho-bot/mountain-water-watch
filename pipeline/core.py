@@ -61,6 +61,12 @@ def clouded(scl, seen):
     return np.isin(scl, bad)
 
 
+def plain_water(mndwi, ndvi, nir, green):
+    """雲分類常把堰塞湖的深色水面當成雲影。光譜上明顯是水的像元不當成雲。
+    真正的雲影綠光反射率約 0.02，湖面約 0.06 以上（2025 年馬太鞍溪影像實測）。"""
+    return (mndwi >= .35) & (ndvi <= .1) & (nir <= .15) & (green >= .04)
+
+
 # ---- 地形 ----
 def cast_shade(dem, px, az, el):
     """依太陽方位角、高度角（度）計算地形投影陰影。山谷深色陰影的光譜和水很像，一定要先剔除。"""
@@ -112,15 +118,16 @@ def water(mndwi, ndvi, nir, th):
     return (mndwi >= th["mndwi_min"]) & (ndvi <= th["ndvi_max"]) & (nir <= th["nir_max"])
 
 
-def lakes(mask, min_px):
-    """只留有一定寬度的水面：至少容得下 3×3 像元，濾掉細窄溪流與零星雜點。"""
+def lakes(mask, min_px, wide=3):
+    """只留有一定寬度的水面：至少容得下 wide×wide 像元（3 或 5），濾掉細窄溪流與零星雜點。"""
     core = nd.binary_erosion(mask, BOX)
     body = nd.binary_dilation(core, BOX, iterations=2, mask=mask)
     lab, n = nd.label(body, BOX)
     if not n:
         return np.zeros(mask.shape, bool), lab, []
     size = np.bincount(lab.ravel())
-    keep = [k for k in range(1, n + 1) if size[k] >= min_px]
+    roomy = set(np.unique(lab[nd.binary_erosion(core, BOX)])) if wide == 5 else range(1, n + 1)
+    keep = [k for k in range(1, n + 1) if size[k] >= min_px and k in roomy]
     return np.isin(lab, keep), lab, keep
 
 

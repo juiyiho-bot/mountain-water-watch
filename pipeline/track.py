@@ -10,7 +10,7 @@ from scipy import ndimage as nd
 import core, source
 
 HERE = pathlib.Path(__file__).parent
-METHOD = 1                      # 影像處理方法的版本；改雲、陰影或編碼規則時加 1，會重抓全部影像
+METHOD = 2                      # 影像處理方法的版本；改雲、陰影或編碼規則時加 1，會重抓全部影像
 BANDS = ("blue", "green", "red", "nir", "swir16")
 PUBLIC = ("id", "name", "area", "point", "exact", "note", "source", "marks", "period", "bbox")
 
@@ -79,7 +79,7 @@ def measure(folder, dates, zone, th, bad):
     a = 100.0; got = []
     for d in dates:
         m, n, r, ok = core.decode(np.array(Image.open(folder / f"{d}_idx.png")))
-        body, lab, keep = core.lakes(core.water(m, n, r, th) & ok & zone, max(1, int(th["min_lake_m2"] / a)))
+        body, lab, keep = core.lakes(core.water(m, n, r, th) & ok & zone, max(1, int(th["min_lake_m2"] / a)), th["min_width_px"])
         got.append((d, body, ok, max((int((lab == k).sum()) for k in keep), default=0)))
     out = {}
     for i, (d, body, ok, big) in enumerate(got):
@@ -93,7 +93,7 @@ def measure(folder, dates, zone, th, bad):
                   "visible": round(float(ok[zone].mean()), 3) if zone.any() else 0}
         if d in bad:
             out[d]["bad"] = bad[d]
-        out[d]["solid"] = d not in bad and out[d]["visible"] >= th["min_visible"] and hid <= .2 * (area + hid)
+        out[d]["solid"] = d not in bad and (area > 0 or out[d]["visible"] >= th["solid_visible"]) and hid <= .2 * (area + hid)
     return out
 
 
@@ -156,7 +156,8 @@ def update_site(site, cfg, out, start, end, find=source.search, reader=source.re
                     b[name] = v; seen = seen & m
         except Exception as e:
             print(f"  {d} 讀取失敗，下次重試：{type(e).__name__} {e}"); return False
-        img = core.encode(*core.indices(b["green"], b["red"], b["nir"], b["swir16"]), core.clouded(scl, seen), land.shade(source.sun(days[d])), seen)
+        v = core.indices(b["green"], b["red"], b["nir"], b["swir16"])
+        img = core.encode(*v, core.clouded(scl, seen) & ~core.plain_water(*v, b["green"]), land.shade(source.sun(days[d])), seen)
         Image.fromarray(img).save(folder / f"{d}_idx.png", optimize=True)
         rgb_image(b["red"], b["green"], b["blue"]).save(folder / f"{d}_rgb.jpg", quality=80)
         return True
@@ -196,7 +197,7 @@ def write_index(conf, out, demo=False, now=None):
         f = out / s["id"] / "site.json"
         m = json.loads(f.read_text("utf-8")) if f.exists() else {}
         sc = m.get("scenes", [])
-        rows.append({**{k: s[k] for k in PUBLIC if k in s}, "min_lake_m2": s.get("settings", {}).get("min_lake_m2", conf["settings"]["min_lake_m2"]), "count": len(sc), "status": m.get("status"),
+        rows.append({**{k: s[k] for k in PUBLIC if k in s}, **{k: s.get("settings", {}).get(k, conf["settings"][k]) for k in ("min_lake_m2", "min_width_px")}, "count": len(sc), "status": m.get("status"),
                      "peak": max(({"date": q["date"], "area_m2": q["area_m2"]} for q in sc if q["solid"]), key=lambda q: q["area_m2"], default=None)})
     now = now or dt.datetime.now(dt.timezone.utc)
     (out / "index.json").write_text(json.dumps({"demo": demo, "generated": now.isoformat(timespec="minutes"),

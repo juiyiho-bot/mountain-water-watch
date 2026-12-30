@@ -1,11 +1,13 @@
 {
  "demo": true,
- "generated": "2026-12-30T00:39+00:00",
+ "generated": "2026-12-30T01:19+00:00",
  "settings": {
   "history_days": 1100,
   "lead_days": 300,
   "max_tile_cloud": 80,
-  "min_visible": 0.4,
+  "min_visible": 0.2,
+  "solid_visible": 0.4,
+  "min_width_px": 5,
   "mndwi_min": 0.15,
   "ndvi_max": 0.2,
   "nir_max": 0.22,
@@ -53,6 +55,7 @@
     23.821
    ],
    "min_lake_m2": 3000,
+   "min_width_px": 5,
    "count": 0,
    "status": null,
    "peak": null
@@ -97,6 +100,7 @@
     23.73
    ],
    "min_lake_m2": 3000,
+   "min_width_px": 5,
    "count": 0,
    "status": null,
    "peak": null
@@ -133,6 +137,7 @@
     24.198
    ],
    "min_lake_m2": 3000,
+   "min_width_px": 5,
    "count": 0,
    "status": null,
    "peak": null
@@ -165,6 +170,7 @@
     23.682
    ],
    "min_lake_m2": 1500,
+   "min_width_px": 3,
    "count": 0,
    "status": null,
    "peak": null
@@ -201,6 +207,7 @@
     24.034
    ],
    "min_lake_m2": 3000,
+   "min_width_px": 5,
    "count": 0,
    "status": null,
    "peak": null
@@ -233,6 +240,7 @@
     24.57
    ],
    "min_lake_m2": 3000,
+   "min_width_px": 5,
    "count": 0,
    "status": null,
    "peak": null
@@ -265,6 +273,7 @@
     23.618
    ],
    "min_lake_m2": 3000,
+   "min_width_px": 5,
    "count": 0,
    "status": null,
    "peak": null
@@ -301,6 +310,7 @@
     24.243
    ],
    "min_lake_m2": 1500,
+   "min_width_px": 3,
    "count": 0,
    "status": null,
    "peak": null
@@ -333,6 +343,7 @@
     23.517
    ],
    "min_lake_m2": 3000,
+   "min_width_px": 5,
    "count": 35,
    "status": {
     "code": "dry",

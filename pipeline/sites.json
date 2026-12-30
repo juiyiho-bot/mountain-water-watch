@@ -1,7 +1,7 @@
 {
  "_說明": "point = [經度, 緯度] WGS84。exact=false 代表只知道大致位置，point 是搜尋中心，第一次更新後要依影像改成實際位置並縮小 bbox、radius_m。level 是湖面高程（公尺），用來修正深谷的陰影計算。marks 是已知事件，畫在曲線上。",
  "settings": {
-  "history_days": 1100, "lead_days": 300, "max_tile_cloud": 80, "min_visible": 0.4,
+  "history_days": 1100, "lead_days": 300, "max_tile_cloud": 80, "min_visible": 0.2, "solid_visible": 0.4, "min_width_px": 5,
   "mndwi_min": 0.15, "ndvi_max": 0.2, "nir_max": 0.22,
   "min_lake_m2": 3000, "alert_m2": 10000, "site_rel_m": 200,
   "scan_rel_m": 90, "relief_m": 250, "scan_min_m2": 10000
@@ -19,7 +19,7 @@
    "note": "2025 年 10 月 17 日形成，10 月 29 日降挖引流後壩體流失，只存在約 12 天。峽谷極窄，衛星多半看不到完整湖面。",
    "source": "https://udn.com/news/story/124616/9104367",
    "marks": [["2025-10-17", "形成"], ["2025-10-29", "壩體流失"]]},
-  {"id": "jiazouliao", "period": ["2026-06-13", null], "name": "加走寮溪堰塞湖", "area": "南投縣竹山鎮", "point": [120.69867, 23.66271], "exact": true, "radius_m": 1500, "bbox": [120.678, 23.644, 120.72, 23.682], "settings": {"min_lake_m2": 1500},
+  {"id": "jiazouliao", "period": ["2026-06-13", null], "name": "加走寮溪堰塞湖", "area": "南投縣竹山鎮", "point": [120.69867, 23.66271], "exact": true, "radius_m": 1500, "bbox": [120.678, 23.644, 120.72, 23.682], "settings": {"min_lake_m2": 1500, "min_width_px": 3},
    "note": "瑞龍瀑布上游，2026 年 6 月 13 日發現，最初估蓄水約 10 萬公噸，已自然溢流。湖面小，10 公尺影像接近辨識極限。",
    "source": "https://246.ardswc.gov.tw/Monitoring/BarrierLake1",
    "marks": [["2026-06-13", "發現"]]},
@@ -35,7 +35,7 @@
    "note": "2025 年 7 月 8 日丹娜絲颱風後形成，隔天溢流，8 月逐漸消散。座標為草嶺崩塌地附近，待影像確認。",
    "source": "https://den.ncdr.nat.gov.tw/special/%E5%A0%B0%E5%A1%9E%E6%B9%964/Landslide%20dam.html",
    "marks": [["2025-07-08", "形成"]]},
-  {"id": "hehuan", "period": ["2026-04-07", "2026-05-31"], "name": "合歡溪上游堰塞湖", "area": "南投縣仁愛鄉", "point": [121.285, 24.2], "exact": false, "radius_m": 4500, "bbox": [121.24, 24.157, 121.33, 24.243], "settings": {"min_lake_m2": 1500},
+  {"id": "hehuan", "period": ["2026-04-07", "2026-05-31"], "name": "合歡溪上游堰塞湖", "area": "南投縣仁愛鄉", "point": [121.285, 24.2], "exact": false, "radius_m": 4500, "bbox": [121.24, 24.157, 121.33, 24.243], "settings": {"min_lake_m2": 1500, "min_width_px": 3},
    "note": "2026 年 4 月上旬形成，湖面約 0.6 公頃，5 月底完成降挖並解除列管。面積只有幾十個像元，位置待影像確認。",
    "source": "https://www.forest.gov.tw/news/0078477",
    "marks": [["2026-04-07", "形成"], ["2026-05-31", "解除列管"]]}
