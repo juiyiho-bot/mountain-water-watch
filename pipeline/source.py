@@ -47,12 +47,12 @@ def search(bbox, start, end, max_cloud, fetch=get_json):
     return dict(sorted(out.items()))
 
 
-def _warp(href, g, categorical, nodata=0):
+def _warp(href, g, categorical, nodata=0, env=ENV):
     import rasterio
     from rasterio.enums import Resampling
     from rasterio.transform import from_origin
     from rasterio.vrt import WarpedVRT
-    with rasterio.Env(**ENV), rasterio.open(href) as src:
+    with rasterio.Env(**env), rasterio.open(href) as src:
         with WarpedVRT(src, crs="EPSG:3857", src_nodata=nodata, nodata=nodata,
                        transform=from_origin(g["x0"], g["y0"], g["res"], g["res"]), width=g["w"], height=g["h"],
                        resampling=Resampling.nearest if categorical else Resampling.bilinear) as v:
@@ -109,6 +109,15 @@ def read_dem(g):
     if not got:
         raise RuntimeError("找不到地形資料")
     return out
+
+
+# 歐盟 JRC 全球地表水圖：1984–2021 年各像元的水面出現頻率（%）
+OCCURRENCE = "https://storage.googleapis.com/global-surface-water/downloads2021/occurrence/occurrence_120E_30Nv1_4_2021.tif"
+
+
+def read_occurrence(g):
+    a = _warp(OCCURRENCE, g, True, 255)
+    return np.where(a > 100, 0, a)
 
 
 def missing(url):

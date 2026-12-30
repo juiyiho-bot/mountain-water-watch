@@ -61,10 +61,23 @@ def clouded(scl, seen):
     return np.isin(scl, bad)
 
 
+def standing(occ, px):
+    """長年存在的大片水域（水庫、天然湖）與其漲退帶。occ 是水面出現頻率（%）。
+    核心：頻率六成以上、寬度達 100 公尺、面積達 5 公頃；往外延伸到頻率 5% 以上的相連水面，再留 60 公尺緩衝。"""
+    n = max(1, int(50 / px)); disk = np.ones((2 * n + 1, 2 * n + 1), bool)
+    core = nd.binary_opening(occ >= 60, disk); lab, k = nd.label(core, BOX)
+    if not k:
+        return np.zeros(occ.shape, bool)
+    size = np.bincount(lab.ravel()); big = np.isin(lab, [i for i in range(1, k + 1) if size[i] * px * px >= 5e4])
+    if not big.any():
+        return big
+    return nd.binary_dilation(nd.binary_dilation(big, BOX, iterations=int(1500 / px), mask=(occ >= 5) | big), BOX, iterations=max(1, int(60 / px)))
+
+
 def plain_water(mndwi, ndvi, nir, green):
     """雲分類常把堰塞湖的深色水面當成雲影。光譜上明顯是水的像元不當成雲。
     真正的雲影綠光反射率約 0.02，湖面約 0.06 以上（2025 年馬太鞍溪影像實測）。"""
-    return (mndwi >= .35) & (ndvi <= .1) & (nir <= .15) & (green >= .04)
+    return (mndwi >= .35) & (ndvi <= -.1) & (nir <= .15) & (green >= .025)
 
 
 # ---- 地形 ----

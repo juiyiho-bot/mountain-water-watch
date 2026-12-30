@@ -8,7 +8,7 @@ const KIND = { new: '新生水體', expand: '既有水體擴張', channel: '疑�
 const LAYERS = { cls: ['水體判釋', '湖面與遮蔽'], rgb: ['自然色', 'RGB'], mndwi: ['水體指標', 'MNDWI'], nir: ['近紅外', '反射率'] };
 const RAMP = { mndwi: [[-.6, [120, 84, 48]], [0, [238, 232, 214]], [.3, [92, 180, 208]], [.8, [8, 62, 120]]], nir: [[0, [10, 20, 40]], [.2, [120, 130, 120]], [.45, [246, 240, 210]]] };
 const rampAt = (k, v) => { const r = RAMP[k]; let i = 1; while (i < r.length - 1 && v > r[i][0]) i++; const t = Math.min(1, Math.max(0, (v - r[i - 1][0]) / (r[i][0] - r[i - 1][0]))); return r[i - 1][1].map((c, j) => c + (r[i][1][j] - c) * t); };
-const S = { root: 'data', index: null, scan: null, coast: [], mode: 'map', site: null, a: null, b: null, layer: 'cls', th: null, split: 50, op: 1, view: null, zone: null, series: [], cache: new Map(), tiles: new Map(), week: 0, weeks: [], dots: [], log: [], pick: null, timer: 0, custom: false };
+const S = { root: 'data', index: null, scan: null, coast: [], mode: 'map', site: null, a: null, b: null, layer: 'cls', th: null, split: 50, op: 1, view: null, zone: null, series: [], radar: [], cache: new Map(), tiles: new Map(), week: 0, weeks: [], dots: [], log: [], pick: null, timer: 0, custom: false };
 const cv = $('cv'), cx = cv.getContext('2d');
 
 // ---- 讀檔 ----
@@ -19,7 +19,15 @@ async function bits(url) {
 }
 async function idx(d) { const k = S.site.id + d; if (!S.cache.has(k)) S.cache.set(k, bits(`${S.root}/${S.site.id}/${d}_idx.png`).then(q => q.data)); try { return await S.cache.get(k); } catch (e) { S.cache.delete(k); throw e; } }
 const lakeOf = px => H.lakes(H.classify(px, S.th), S.zone, S.site.grid.w, S.site.grid.h, Math.max(1, S.minLake / 100), S.wide);
+const isR = d => d?.[0] === 'r', dayOf = d => isR(d) ? d.slice(1, 11) : d, show = d => isR(d) ? dayOf(d) + ' 雷達' : d;
+async function radarPicture(d, layer) {
+  const g = S.site.grid, c = new OffscreenCanvas(g.w, g.h), x = c.getContext('2d'), base = `${S.root}/${S.site.id}/${d}`;
+  const r = await fetch(base + '_vh.jpg'); if (!r.ok) throw Error(d); x.drawImage(await createImageBitmap(await r.blob()), 0, 0, g.w, g.h);
+  if (layer === 'cls') { const im = x.getImageData(0, 0, g.w, g.h), w = await bits(base + '_w.png'), q = S.radar.find(z => z.key === d), sure = q.area_m2 != null; for (let i = 0; i < w.data.length; i += 4) if (w.data[i] > 127) im.data.set(sure && S.near[i / 4] ? [0, 168, 224] : [226, 150, 60], i); x.putImageData(im, 0, 0); }
+  return c;
+}
 async function picture(d, layer) {
+  if (isR(d)) return radarPicture(d, layer);
   const g = S.site.grid, c = new OffscreenCanvas(g.w, g.h), x = c.getContext('2d');
   const base = layer === 'rgb' || layer === 'cls' ? await bits(`${S.root}/${S.site.id}/${d}_rgb.jpg`) : x.createImageData(g.w, g.h), o = base.data;
   if (layer !== 'rgb') {
@@ -34,13 +42,13 @@ let tick = 0;
 async function refresh() {
   if (!S.a) return; const n = ++tick;
   try { const [pa, pb] = await Promise.all([picture(S.a, S.layer), picture(S.b, S.layer)]); if (n !== tick) return; S.pa = pa; S.pb = pb; } catch { say('影像載入失敗，請重新整理再試。'); }
-  $('tagA').textContent = S.a; $('tagB').textContent = S.b; siteKpi(); legend(); siteChart(); paint();
+  $('tagA').textContent = show(S.a); $('tagB').textContent = show(S.b); siteKpi(); legend(); siteChart(); paint();
 }
-const row = d => S.series.find(s => s.date === d);
+const row = d => isR(d) ? S.radar.find(s => s.key === d) : S.series.find(s => s.date === d);
 function kpi(rows) { $('kpi').replaceChildren(...rows.map(([t, v]) => { const s = el('span', t); s.prepend(el('b', v)); return s; })); }
 function siteKpi() {
-  const a = row(S.a), b = row(S.b); if (!a || !b) return; const d = b.area_m2 - a.area_m2;
-  kpi([['B 期湖面', ha(b.area_m2)], ['較 A 期', (d > 0 ? '+' : '') + ha(d)], ['B 期遮住的湖面', ha(b.hidden_m2)], ['B 期谷底可見', Math.round(b.visible * 100) + '%']]);
+  const a = row(S.a), b = row(S.b); if (!a || !b) return; const d = b.area_m2 == null || a.area_m2 == null ? null : b.area_m2 - a.area_m2;
+  kpi([['B 期湖面', ha(b.area_m2)], ['較 A 期', d == null ? '–' : (d > 0 ? '+' : '') + ha(d)], ...(isR(S.b) ? [['B 期影像', '雷達'], ['衛星', b.sat]] : [['B 期遮住的湖面', ha(b.hidden_m2)], ['B 期谷底可見', Math.round(b.visible * 100) + '%']])]);
 }
 const labels = () => { $('o1').textContent = S.th.mndwi_min.toFixed(2); $('o2').textContent = S.th.ndvi_max.toFixed(2); $('o3').textContent = S.th.nir_max.toFixed(2); };
 const defaults = () => { const { mndwi_min, ndvi_max, nir_max } = S.index.settings; S.th = { mndwi_min, ndvi_max, nir_max }; $('t1').value = mndwi_min; $('t2').value = ndvi_max; $('t3').value = nir_max; labels(); };
@@ -59,25 +67,27 @@ async function openSite(id) {
     kpi([['影像', '尚無'], ['位置', r.exact ? '已確認' : '待確認']]); $('legend').hidden = $('swipe').hidden = true; $('attr').textContent = '湖區範圍與座標：公開資料'; bar(); home(); siteChart(); return;
   }
   try { const m = await (await fetch(`${S.root}/${id}/site.json`)).json(), z = await bits(`${S.root}/${id}/zone.png`); if ($('site').value !== id) return;
-    S.site = m; S.series = m.scenes; S.minLake = S.index.settings.min_lake_m2; if (r.min_lake_m2) S.minLake = r.min_lake_m2; S.wide = r.min_width_px || 3; S.zone = new Uint8Array(m.grid.w * m.grid.h); for (let i = 0; i < S.zone.length; i++) S.zone[i] = z.data[i * 4] > 127 ? 1 : 0; }
+    S.site = m; S.series = m.scenes; S.radar = m.radar || []; S.minLake = S.index.settings.min_lake_m2; if (r.min_lake_m2) S.minLake = r.min_lake_m2; S.wide = r.min_width_px || 3; S.zone = new Uint8Array(m.grid.w * m.grid.h); for (let i = 0; i < S.zone.length; i++) S.zone[i] = z.data[i * 4] > 127 ? 1 : 0; }
   catch { return say('資料載入失敗，請重新整理再試。'); }
   const g = S.site.grid, c = new OffscreenCanvas(g.w, g.h), x = c.getContext('2d'), im = x.createImageData(g.w, g.h), m = S.zone;
   for (let i = 0; i < m.length; i++) if (m[i] && !(m[i - 1] && m[i + 1] && m[i - g.w] && m[i + g.w])) im.data.set([255, 210, 63, 255], i * 4); x.putImageData(im, 0, 0); S.edge = c;
-  const sc = S.site.scenes; for (const k of ['dateA', 'dateB']) $(k).replaceChildren(...sc.map(s => el('option', `${s.date}${s.solid ? '' : '（部分遮蔽）'}`, { value: s.date })));
+  const sc = S.site.scenes; for (const k of ['dateA', 'dateB']) { const o = el('optgroup', null, { label: '光學' }), r = el('optgroup', null, { label: '雷達' }); o.append(...sc.map(s => el('option', `${s.date}${s.solid ? '' : '（部分遮蔽）'}`, { value: s.date }))); r.append(...S.radar.map(s => el('option', `${s.date}（${s.orbit.endsWith('a') ? '升軌' : '降軌'}）`, { value: s.key }))); $(k).replaceChildren(o, ...(S.radar.length ? [r] : [])); }
   const good = sc.filter(s => s.solid), pool = good.length ? good : sc, top = pool.reduce((p, q) => q.area_m2 > p.area_m2 ? q : p), i = pool.indexOf(top);
   S.b = top.date; S.a = (pool.slice(0, i).reverse().find(s => s.area_m2 < top.area_m2 * .1) || pool[0]).date; $('dateA').value = S.a; $('dateB').value = S.b;
+  // 光學確認過的湖面範圍（外擴 80 公尺），與 radar.py 相同，只用來上色
+  S.near = new Uint8Array(g.w * g.h); if (S.radar.length) try { const f = await bits(`${S.root}/${id}/foot.png`); for (let i = 0; i < S.near.length; i++) S.near[i] = f.data[i * 4] > 127 ? 1 : 0; } catch {}
   bar(); home(); await refresh();
 }
 // ---- 全臺 ----
 function sizeAt(o, t) {               // 某一週的狀態：{area, known}；沒有水體回傳 null
-  if (o.hist) { const q = o.hist.filter(s => s.solid && T(s.date) < t + 7 * DAY && T(s.date) > t - 53 * DAY).pop(); return q && q.area_m2 > 0 ? { area: q.area_m2 } : null; }
+  if (o.hist) { const q = o.hist.filter(s => T(s.date) < t + 7 * DAY && T(s.date) > t - 53 * DAY).pop(); return q && q.area_m2 >= o.min_lake_m2 ? { area: q.area_m2 } : null; }
   if (o.period) return T(o.period[0]) < t + 7 * DAY && (!o.period[1] || T(o.period[1]) >= t) ? { area: null } : null;
   if (T(o.first) >= t + 7 * DAY || (!o.active && T(o.last) < t)) return null; const q = o.series.filter(s => T(s[0]) < t + 7 * DAY).pop(); return q ? { area: q[1] } : null;
 }
 const events = () => S.scan ? S.scan.cells.flatMap(c => c.events).filter(e => ($('fChannel').checked || e.kind !== 'channel') && (!$('fActive').checked || e.active) && e.peak[1] >= $('fMin').value * 1e4) : [];
 const ends = p => p[1] ? `${p[0]} 至 ${p[1]}` : `${p[0]} 起`;
 function lists() {
-  $('known').replaceChildren(...S.index.sites.map(s => { if (s.id === 'demo') return el('button', '看示範湖區的操作介面（模擬資料）', { class: 'plain', onclick: () => openSite('demo') }); const st = s.status, b = el('button', null, { class: 'lake' + (st && !st.stale && ['new', 'grow'].includes(st.code) ? ' hot' : ''), onclick: () => openSite(s.id) }), t = el('b', s.name); t.append(el('span', st ? st.text : '尚無影像')); b.append(t, el('small', st?.date ? `${st.date}，${ha(st.area_m2)}${st.stale ? '（影像已超過 30 天）' : ''}` : s.period ? ends(s.period) : s.area)); return b; }));
+  $('known').replaceChildren(...S.index.sites.map(s => { if (s.id === 'demo') return el('button', '看示範湖區的操作介面（模擬資料）', { class: 'plain', onclick: () => openSite('demo') }); const st = s.status, b = el('button', null, { class: 'lake' + (st && !st.stale && ['new', 'grow'].includes(st.code) ? ' hot' : ''), onclick: () => openSite(s.id) }), t = el('b', s.name); t.append(el('span', st ? st.text : '尚無影像')); b.append(t, el('small', st?.date ? `${st.date}，${ha(st.area_m2)}，${st.by || '光學'}${st.stale ? '（影像已超過 30 天）' : ''}` : s.period ? ends(s.period) : s.area)); return b; }));
   const ev = events().sort((p, q) => (q.active - p.active) || (q.first < p.first ? -1 : 1)); $('oMin').textContent = $('fMin').value + ' 公頃';
   const box = $('events'); box.replaceChildren(); if (!S.scan || !S.scan.cells.length) box.append(el('p', '全臺掃描還沒執行。第一次更新完成後，新出現的水體會列在這裡。', { class: 'hint' })); else if (!ev.length) box.append(el('p', '沒有符合條件的水體。', { class: 'hint' }));
   for (const e of ev.slice(0, 80)) { const b = el('button', null, { class: 'lake' + (e.active && !e.known ? ' hot' : ''), onclick: () => { S.week = Math.max(0, S.weeks.findIndex(w => w + 7 * DAY > T(e.peak[0]))); $('week').value = S.week; const [x, y] = H.toMerc(e.lon, e.lat); S.view = { x, y, r: Math.min(S.view.r, 120) }; island(); card(e, 20, 60); } }), t = el('b', nameOf(e)); t.append(el('span', !e.sure ? '待複驗' : e.active ? '仍有水' : '已消失')); b.append(t, el('small', `${e.first} 首見，最大 ${ha(e.peak[1])}，${e.lat.toFixed(3)}, ${e.lon.toFixed(3)}`)); box.append(b); }
@@ -94,10 +104,10 @@ function island() {
 }
 function legend() {
   const L = $('legend'); L.hidden = false; L.replaceChildren(); const add = (c, t, o) => { const d = el('div', t), i = el('i', null, o ? { class: 'o' } : {}); i.style.background = c; d.prepend(i); L.append(d); };
-  if (S.mode === 'map') { add('#0a7ea8', '已知堰塞湖', 1); add('#d1431a', '掃描發現的水體', 1); L.append(el('div', '圓圈大小為湖面積；空心為當週不存在', { class: 'more' })); $('attr').textContent = '海岸線：Natural Earth' + (S.index.demo ? '' : ' · 底圖：內政部國土測繪中心 · Copernicus Sentinel-2'); return; }
+  if (S.mode === 'map') { if (S.scan?.cells.some(c => c.pools?.length)) add('#8a9a9e', '水庫與天然湖，已排除', 1); add('#0a7ea8', '已知堰塞湖', 1); add('#d1431a', '掃描發現的水體', 1); L.append(el('div', '圓圈大小為湖面積；空心為當週不存在', { class: 'more' })); $('attr').textContent = '海岸線：Natural Earth' + (S.index.demo ? '' : ' · 底圖：內政部國土測繪中心 · Copernicus Sentinel-2'); return; }
   $('attr').textContent = S.site.id === 'demo' ? '模擬資料，非實際觀測' : 'Copernicus Sentinel-2 · Copernicus GLO-30 · Element 84 Earth Search · 內政部國土測繪中心';
   L.append(el('b', LAYERS[S.layer].join(' ')));
-  if (S.layer === 'cls') { add('#00a8e0', '湖面'); add('#4a3c6e', '地形陰影，看不到'); add('#c8cdd2', '雲，看不到'); }
+  if (S.layer === 'cls') { add('#00a8e0', '湖面'); if (isR(S.a) || isR(S.b)) add('#e2963c', '雷達疑似水面，光學未確認'); add('#4a3c6e', '地形陰影，看不到'); add('#c8cdd2', '雲，看不到'); }
   else if (S.layer !== 'rgb') { const r = RAMP[S.layer], lo = r[0][0], hi = r[r.length - 1][0], b = el('div', null, { class: 'bar' }), e = el('div', null, { class: 'ends' }); b.style.background = `linear-gradient(90deg,${r.map(s => `rgb(${s[1]}) ${(s[0] - lo) / (hi - lo) * 100}%`)})`; e.append(el('span', '低 ' + lo), el('span', hi + ' 高')); L.append(b, e); }
 }
 function card(o, sx, sy) {
@@ -141,6 +151,7 @@ function draw() {
 }
 function dots(w, h) {
   const lk = css('--lake'), nw = css('--new'), ink = css('--ink'), wide = S.view.r > 180; cx.lineWidth = 2;
+  cx.fillStyle = '#8a9a9e'; cx.globalAlpha = .75; for (const c of S.scan?.cells || []) for (const p of c.pools || []) { const [x, y] = toS(...H.toMerc(p.lon, p.lat)); cx.beginPath(); cx.arc(x, y, Math.max(2.5, Math.sqrt(p.area_m2 / Math.PI) / S.view.r * 1.09), 0, 7); cx.fill(); } cx.globalAlpha = 1;
   for (const d of S.dots) { const [x, y] = toS(...d.p), r = rad(d.area); d.x = x; d.y = y; d.r = d.on ? r : 5; const c = d.known ? lk : nw; cx.beginPath(); cx.arc(x, y, d.r, 0, 7); cx.strokeStyle = c; if (d.on) { cx.globalAlpha = .55; cx.fillStyle = c; cx.fill(); cx.globalAlpha = 1; } cx.stroke(); }
   cx.font = '600 14px "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif'; cx.textBaseline = 'middle';
   for (const side of [-1, 1]) {        // 名稱排到島的兩側，用引線連回，避免互相蓋住
@@ -162,6 +173,7 @@ cv.addEventListener('keydown', e => { const m = { ArrowLeft: [-60, 0], ArrowRigh
 async function tap(sx, sy) {
   if (S.mode === 'map') { const hit = S.dots.map(d => [d, Math.min(Math.hypot(d.x - sx, d.y - sy) - d.r, d.lx != null && sx > d.lx - 4 && sx < d.lx + d.lw + 4 && Math.abs(sy - d.ly) < 12 ? 0 : 99)]).filter(q => q[1] < 10).sort((a, b) => a[1] - b[1])[0]; hit ? card(hit[0].o, sx, sy) : $('pop').hidden = true; return; }
   const g = S.site?.grid; if (!g || !S.a) return; const [X, Y] = toW(sx, sy), px = Math.floor((X - g.x0) / g.res), py = Math.floor((g.y0 - Y) / g.res), p = $('pop'); if (px < 0 || py < 0 || px >= g.w || py >= g.h) { p.hidden = true; return; }
+  if (isR(S.a) || isR(S.b)) { const ll = H.toLL(X, Y); p.replaceChildren(el('b', `${ll[1].toFixed(5)}, ${ll[0].toFixed(5)}`), el('div', '兩期都選光學影像時，可點選查看指標值。')); return place(p, sx, sy); }
   const i = (py * g.w + px) * 4, v = (await Promise.all([idx(S.a), idx(S.b)])).map(q => q.subarray(i, i + 4)), ll = H.toLL(X, Y), t = el('table'), add = (...c) => { const r = el('tr'); c.forEach((q, j) => r.append(el(j ? 'td' : 'th', q))); t.append(r); };
   add('', S.a, S.b); for (const [n, k, c] of [['MNDWI', 'mndwi', 0], ['NDVI', 'ndvi', 1], ['近紅外', 'nir', 2]]) add(n, ...v.map(q => q[0] ? H.LUT[k][q[c]].toFixed(2) : '–')); add('判釋', ...v.map(q => ['未涵蓋', '雲', '陰影', '非水體', '水體'][H.classify(q, S.th)[0]]));
   p.replaceChildren(el('b', `${ll[1].toFixed(5)}, ${ll[0].toFixed(5)}`), t); if (!S.zone[i / 4]) p.append(el('div', '在分析範圍外，不計入湖面積')); place(p, sx, sy);
@@ -176,14 +188,16 @@ function axisX(t0, t1, w) {
 function siteChart() {
   const s = $('chart'), w = s.clientWidth; s.replaceChildren(); $('chartTitle').textContent = '湖面積（每週一期）'; if (!w || !S.site) return;
   const wk = S.site.weeks, d = S.series; if (!d.length) { $('chartNote').textContent = '尚無影像'; const p = S.site.period; if (!p) return; const X = axisX(S.weeks[0], S.weeks.at(-1) + 7 * DAY, w), a = X(Math.max(S.weeks[0], T(p[0]))), b = p[1] ? X(T(p[1])) : w - 20; svg('rect', { x: a, y: 70, width: Math.max(4, b - a), height: 24, fill: 'var(--lake)', opacity: .5 }); svg('text', { x: Math.min(a, w - 260), y: 60 }, '公開資料記載：' + ends(p)); return; }
-  const t0 = T(wk[0].start), t1 = T(wk.at(-1).start) + 7 * DAY, raw = Math.max(1e4, ...d.map(q => q.area_m2)) / 1e4, unit = 10 ** Math.floor(Math.log10(raw)), top = [1, 2, 4, 5, 8, 10].map(m => m * unit).find(v => v >= raw * 1.02) || 10 * unit, X = axisX(t0, t1, w), Y = v => 122 - v / 1e4 / top * 96;
+  const t0 = T(wk[0].start), t1 = T(wk.at(-1).start) + 7 * DAY, rd = S.radar.filter(q => q.area_m2 != null && T(q.date) >= t0), raw = Math.max(1e4, ...d.map(q => q.area_m2), ...rd.map(q => q.area_m2)) / 1e4, unit = 10 ** Math.floor(Math.log10(raw)), top = [1, 2, 4, 5, 8, 10].map(m => m * unit).find(v => v >= raw * 1.02) || 10 * unit, X = axisX(t0, t1, w), Y = v => 122 - v / 1e4 / top * 96;
   for (const v of [0, top / 2, top]) { svg('line', { class: 'g', x1: 46, x2: w - 14, y1: Y(v * 1e4), y2: Y(v * 1e4) }); svg('text', { x: 40, y: Y(v * 1e4) + 4, 'text-anchor': 'end' }, +v.toFixed(1)); }
   for (const q of wk) if (!q.date) svg('line', { class: 'no', x1: X(T(q.start)), x2: X(T(q.start) + 6 * DAY), y1: 131, y2: 131 });
   let lx = -99; for (const [day, t] of S.site.marks || []) if (T(day) >= t0) { const x = X(T(day)); svg('line', { class: 'mk', x1: x, x2: x, y1: 16, y2: 122 }); if (x - lx > 60) { svg('text', { class: 'mt', x: Math.min(x, w - 60), y: 12, 'text-anchor': 'middle' }, t); lx = x; } }
-  for (const [k, c] of [[S.a, 'var(--a)'], [S.b, 'var(--b)']]) if (k) svg('line', { x1: X(T(k)), x2: X(T(k)), y1: 20, y2: 122, stroke: c, 'stroke-width': 3 });
+  for (const [k, c] of [[S.a, 'var(--a)'], [S.b, 'var(--b)']]) if (k) svg('line', { x1: X(T(dayOf(k))), x2: X(T(dayOf(k))), y1: 20, y2: 122, stroke: c, 'stroke-width': 3 });
+  svg('path', { class: 'rl', d: rd.map((q, i) => (i && T(q.date) - T(rd[i - 1].date) <= 45 * DAY ? 'L' : 'M') + X(T(q.date)).toFixed(1) + ' ' + Y(q.area_m2).toFixed(1)).join('') });
+  for (const q of rd) { const x = X(T(q.date)), y = Y(q.area_m2), p = svg('path', { class: 'rd', d: `M${x - 4} ${y + 3.5}h8l-4-7z` }), t = document.createElementNS('http://www.w3.org/2000/svg', 'title'); t.textContent = `${q.date} 雷達 ${ha(q.area_m2)}`; p.append(t); p.addEventListener('click', () => setDate('b', q.key)); }
   const good = d.filter(q => q.solid); svg('path', { class: 'l', d: good.map((q, i) => (i && T(q.date) - T(good[i - 1].date) <= 45 * DAY ? 'L' : 'M') + X(T(q.date)).toFixed(1) + ' ' + Y(q.area_m2).toFixed(1)).join('') });
   for (const q of d) { svg('circle', { class: 'd' + (q.solid ? '' : ' weak'), cx: X(T(q.date)), cy: Y(q.area_m2), r: 4.5 }); const c = svg('circle', { class: 'hit', cx: X(T(q.date)), cy: Y(q.area_m2), r: 12 }), t = document.createElementNS('http://www.w3.org/2000/svg', 'title'); t.textContent = `${q.date} 湖面 ${ha(q.area_m2)}${q.hidden_m2 ? '，另有約 ' + ha(q.hidden_m2) + ' 可能被遮住' : ''}${q.bad ? '，' + q.bad : ''}`; c.append(t); c.addEventListener('click', () => setDate('b', q.date)); }
-  $('chartNote').textContent = S.custom ? '依目前門檻重算（公頃）' : '單位公頃；空心點為部分遮蔽，不列入判斷；底部灰線為沒有可用影像的週';
+  $('chartNote').textContent = S.custom ? '依目前門檻重算（公頃）' : '公頃。藍點：光學（空心為部分遮蔽）；橘三角：雷達；底部灰線：沒有光學影像的週';
 }
 function islandChart() {
   const s = $('chart'), w = s.clientWidth; s.replaceChildren(); $('chartTitle').textContent = '每週存在的水體數'; if (!w) return; const W = S.weeks, t0 = W[0], t1 = W.at(-1) + 7 * DAY, X = axisX(t0, t1, w), ev = events().filter(e => !e.known), si = S.index.sites.filter(q => q.id !== 'demo');
@@ -224,7 +238,7 @@ let wasW = 0; const ro = new ResizeObserver(() => { const w = cv.clientWidth; if
   const get = async u => { const r = await fetch(u, { cache: 'no-cache' }); if (!r.ok) throw Error(u); return r.json(); };
   try { S.index = await get('data/index.json'); if (!S.index.sites.some(s => s.count) || location.search === '?demo') throw 0; } catch { S.root = 'demo-data'; try { S.index = await get('demo-data/index.json'); } catch { return say('資料載入失敗，請重新整理再試。'); } }
   [S.coast, S.scan] = await Promise.all([get('taiwan.json').then(c => c.map(r => r.map(p => H.toMerc(...p)))).catch(() => []), get(S.root + '/scan.json').catch(() => null)]);
-  await Promise.all(S.index.sites.filter(s => s.count && s.id !== 'demo').map(async s => { try { s.hist = (await get(`${S.root}/${s.id}/site.json`)).scenes; } catch {} }));
+  await Promise.all(S.index.sites.filter(s => s.count && s.id !== 'demo').map(async s => { try { const m = await get(`${S.root}/${s.id}/site.json`), r = (m.radar || []).filter(q => q.area_m2 != null); s.hist = [...m.scenes.filter(q => q.solid), ...r].sort((a, b) => a.date < b.date ? -1 : 1); } catch {} }));
   const end = Date.parse(S.index.generated), first = new Date(end - 1096 * DAY); first.setUTCHours(0, 0, 0, 0); first.setUTCDate(first.getUTCDate() - (first.getUTCDay() + 6) % 7); for (let t = +first; t <= end; t += 7 * DAY) S.weeks.push(t); $('week').max = S.weeks.length - 1; S.week = S.weeks.length - 1; $('week').value = S.week;
   $('site').append(el('option', '全臺地圖', { value: '' }), ...S.index.sites.map(s => el('option', s.name, { value: s.id })));
   for (const s of S.index.sites) if (s.id !== 'demo') { const d = el('div'); d.append(el('b', s.name), ` ${s.exact ? '官方通報座標' : '大致位置，待影像確認'}　`); if (safe(s.source)) d.append(el('a', '來源', { href: s.source, target: '_blank', rel: 'noopener' })); $('siteTable').append(d); }

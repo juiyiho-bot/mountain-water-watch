@@ -101,7 +101,7 @@ def describe(e, cid, g, sites):
             "seen": e["seen"], "active": e["now"] >= .3, "sure": bool(e["sure"]), "peak": peak, "width_m": round(width), "series": e["series"]}
 
 
-def scan_cell(cid, bbox, cfg, out, sites, start, end, find=source.search, reader=source.read_asset, dem=source.read_dem, chips=True):
+def scan_cell(cid, bbox, cfg, out, sites, start, end, find=source.search, reader=source.read_asset, dem=source.read_dem, chips=True, occurrence=source.read_occurrence):
     f = out / "state" / f"{cid}.npz"; g = core.grid_for(bbox, 20.0); shape = (g["h"], g["w"])
     skip = out / "state" / f"{cid}.flat"
     if skip.exists() and skip.read_text() == str(METHOD):
@@ -109,6 +109,9 @@ def scan_cell(cid, bbox, cfg, out, sites, start, end, find=source.search, reader
     land = track.Ground(g, dem, cfg["scan_rel_m"], relief=cfg["relief_m"]); spot = np.flatnonzero(land.valley)
     if len(spot) < .01 * shape[0] * shape[1]:                   # 平原或海面
         skip.parent.mkdir(parents=True, exist_ok=True); skip.write_text(str(METHOD)); return None
+    still = core.standing(occurrence(g), 20.0); wide = nd.label(still, core.BOX)[0]
+    pools = [{"lon": round(lo, 4), "lat": round(la, 4), "area_m2": int((wide == k).sum()) * 400}
+             for k, (r, c) in enumerate(nd.center_of_mass(still, wide, range(1, wide.max() + 1)), 1) for lo, la in [core.px_ll(g, c, r)]] if still.any() else []
     old = load_state(f)
     if old.get("n") != len(spot):
         old = {}
@@ -143,9 +146,10 @@ def scan_cell(cid, bbox, cfg, out, sites, start, end, find=source.search, reader
     first = (end - dt.timedelta(days=cfg["history_days"] + cfg["lead_days"])).isoformat()
     dates = sorted(d for d in rows if d >= first); tried = {d for d in tried if d >= first}
     if not dates:
-        return {"id": cid, "bbox": bbox, "obs": 0, "last": None, "events": []}
+        return {"id": cid, "bbox": bbox, "obs": 0, "last": None, "events": [], "pools": pools}
     valid, wet = np.array([rows[d][0] for d in dates]), np.array([rows[d][1] for d in dates])
     save_state(f, dates, valid, wet, len(spot), tried)
+    wet = wet & ~still.ravel()[spot]                            # 水庫與天然湖不列入
     raw = detect(dates, valid, wet, spot, shape, cfg, (end - dt.timedelta(days=cfg["history_days"])).isoformat())
     events = []
     for e in raw:
@@ -156,7 +160,7 @@ def scan_cell(cid, bbox, cfg, out, sites, start, end, find=source.search, reader
     if chips:
         for d in sorted((d for d in events if d["kind"] != "channel"), key=lambda d: -d["peak"][1])[:12]:
             chip(d, out, find, reader)
-    return {"id": cid, "bbox": bbox, "obs": len(dates), "last": dates[-1], "events": events}
+    return {"id": cid, "bbox": bbox, "obs": len(dates), "last": dates[-1], "events": events, "pools": pools}
 
 
 def chip(d, out, find, reader, half=.012):

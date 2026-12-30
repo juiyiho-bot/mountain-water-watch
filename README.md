@@ -19,9 +19,14 @@
 
 1. 依 SCL 剔除雲與雲影。整張幾乎沒有雲時，「雲影」多半是山陰或深色水面被認錯，予以保留；反射率明顯是水卻被標成雲影的湖面也保留。
 2. 用 Copernicus GLO-30 地形和拍攝當時的太陽角度計算投影陰影，陰影內當成沒有觀測。
-3. MNDWI ≥ 0.15、NDVI ≤ 0.2、近紅外反射率 ≤ 0.22 為水體。近紅外上限用來排除雪。
+3. MNDWI ≥ 0.15、NDVI ≤ −0.1、近紅外反射率 ≤ 0.22 為水體。近紅外上限用來排除雪；NDVI 上限用來排除雲縫薄霧和濕河床。
 4. 只留山區谷底，並濾掉細窄溪流（追蹤用 `min_width_px`，預設 5 像元、50 公尺；掃描固定 3 像元、60 公尺）。
 5. 掃描的「新水體」：連續兩次有效觀測都是水，且開始積水前一年內水面比例不到一成（至少四次觀測）。
+
+## 雷達與水庫
+
+- `pipeline/radar.py`：Sentinel-1 RTC（Microsoft Planetary Computer）。VH ≤ −16 dB、比成湖前暗 3 dB 以上、VV 與 VH 合計暗 6 dB 以上為水。只採計光學確認過的湖面範圍。
+- `core.standing()`：用 JRC 全球地表水圖排除水庫、天然湖及其漲退帶。
 
 ## 設定（`pipeline/sites.json`）
 
@@ -40,7 +45,7 @@
 
 ## 已知限制
 
-- 光學影像看不穿雲，颱風豪雨後可能好幾週沒有影像。下一步建議加入 Sentinel-1 雷達。
+- 光學影像看不穿雲，颱風豪雨後可能好幾週沒有影像。湖區追蹤已用雷達補空窗，全臺掃描仍只用光學。
 - 地形資料測於 2011–2015 年，不含後來的崩塌與壩體。
 - 深谷冬季長期在陰影內，湖面積會偏低或看不到。
 
@@ -56,4 +61,4 @@ python -m http.server -d web 8000
 
 ## 資料來源
 
-含修改後的 Copernicus Sentinel 資料（經 Element 84 Earth Search）；Copernicus DEM GLO-30（© DLR、Airbus，由歐盟與 ESA 提供）；底圖為內政部國土測繪中心臺灣通用電子地圖；海岸線為 Natural Earth。堰塞湖位置與日期的來源列在 `pipeline/sites.json`。
+含修改後的 Copernicus Sentinel 資料（經 Element 84 Earth Search）；Copernicus DEM GLO-30（© DLR、Airbus，由歐盟與 ESA 提供）；底圖為內政部國土測繪中心臺灣通用電子地圖；海岸線為 Natural Earth。Sentinel-1 RTC 由 Microsoft Planetary Computer 提供；水庫範圍依據 EC JRC/Google Global Surface Water。堰塞湖位置與日期的來源列在 `pipeline/sites.json`。

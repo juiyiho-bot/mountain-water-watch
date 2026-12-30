@@ -55,7 +55,7 @@ def test_search_pages_and_offsets():
 
 def run_site(days, start, end, out):
     w = world.World(days)
-    return track.update_site(SITE, CFG, out, dt.date.fromisoformat(start), dt.date.fromisoformat(end), w.find, w.read, w.dem)
+    return track.update_site(SITE, CFG, out, dt.date.fromisoformat(start), dt.date.fromisoformat(end), w.find, w.read, w.dem, None)
 
 
 def test_track_lake():
@@ -73,8 +73,38 @@ def test_track_lake():
         n = {f.name for f in (t / "t").glob("*_idx.png")}
         before = len(n); days2 = {**days, "2025-10-22": 0}; seen = []
         w = world.World(days2); rd = lambda a, g, c=False: (seen.append(a[0]), w.read(a, g, c))[1]
-        m2 = track.update_site(SITE, CFG, t, dt.date(2025, 8, 21), dt.date(2025, 10, 23), w.find, rd, w.dem)
+        m2 = track.update_site(SITE, CFG, t, dt.date(2025, 8, 21), dt.date(2025, 10, 23), w.find, rd, w.dem, None)
         assert set(seen) == {"2025-10-22"} and len(m2["scenes"]) in (before, before + 1)       # 只讀新影像
+
+
+dry = lambda g: np.zeros((g["h"], g["w"]), np.uint8)
+
+
+def test_standing_water():
+    o = np.zeros((200, 200), np.uint8); o[50:90, 50:90] = 95; o[50:90, 90:100] = 15      # 水庫與漲退帶
+    o[150:153, :] = 80; o[20:23, 20:23] = 90; o[120:140, 120:140] = 30                    # 窄河、小池、短暫積水
+    m = core.standing(o, 20.0); assert m[70, 70] and m[70, 97] and not m[151].any() and not m[21, 21] and not m[130, 130]
+
+
+def test_radar():
+    """有雲也看得到；一直都暗的地方不算水；沒有光學確認時不給面積。"""
+    import radar
+    rng = np.random.default_rng(4); w = world.World({}); g = core.grid_for(SITE["bbox"])
+    zone = track.Ground(g, w.dem, 200).valley & track.focus_mask(g, SITE["point"], 2600); site = {**SITE, "period": ["2025-07-20", None]}
+    days = sorted(every("2025-01-05", "2025-10-20", 12))
+    find = lambda bb, a, b: {(d, "105d", "S1A"): [{"id": "S1A" + d, "d": d}] for d in days if a <= d <= b}
+    def read(it, band, gg):
+        x, y = world.local(gg); v = np.where(np.abs(y + 900) < 80, .008, .18 if band == "vv" else .05)       # 固定的暗帶＝雷達陰影
+        v = np.where(world.lake(x, y, it["d"]), .02 if band == "vv" else .006, v); return (v * rng.gamma(4.4, 1 / 4.4, v.shape)).astype("float32")
+    foot = world.lake(*world.local(g), "2025-09-19") & zone
+    with tempfile.TemporaryDirectory() as t:
+        t = pathlib.Path(t); (t / "t").mkdir(); a = (dt.date(2025, 5, 1), dt.date(2025, 10, 20))
+        r = radar.update(site, CFG, t, g, zone, foot, *a, [], find, read)
+        for q in r:
+            real = float((world.lake(*world.local(g), q["date"]) & zone).sum()) * 100
+            assert q["area_m2"] == 0 if q["date"] < "2025-07-18" else abs(q["area_m2"] - real) < .15 * real + 6000, (q, real)
+        n = []; again = radar.update(site, CFG, t, g, zone, foot * False, *a, r, find, lambda *k: n.append(k))
+        assert not n and len(again) == len(r) and all(q["area_m2"] is None for q in again)
 
 
 def test_status():
@@ -86,14 +116,14 @@ def test_scan_finds_lake_once():
     bbox = [121.15, 23.45, 121.25, 23.55]; days = every("2024-09-01", "2026-04-20", 14); days["2025-08-17"] = .6
     w = world.World(days)
     with tempfile.TemporaryDirectory() as t:
-        r = scan.scan_cell("c0", bbox, CFG, pathlib.Path(t), [], dt.date(2024, 9, 1), dt.date(2026, 4, 20), w.find, w.read, w.dem)
+        r = scan.scan_cell("c0", bbox, CFG, pathlib.Path(t), [], dt.date(2024, 9, 1), dt.date(2026, 4, 20), w.find, w.read, w.dem, occurrence=dry)
         ev = [e for e in r["events"] if e["kind"] != "channel"]
         assert len(ev) == 1, [(e["first"], e["lon"], e["lat"], e["peak"], e["kind"], e["width_m"]) for e in r["events"]]
         e = ev[0]; assert "2025-07-26" <= e["first"] <= "2025-08-25" and not e["active"] and e["sure"] and e["kind"] == "new", e
         assert .5 < e["peak"][1] / truth(e["peak"][0], bbox, 20.0) < 1.05, (e["peak"], truth(e["peak"][0], bbox, 20.0))
         assert e["before"] < e["first"] and set(e["chips"]) == {"before", "after"}
         n = []; rd = lambda a, g, c=False: (n.append(a[0]), w.read(a, g, c))[1]
-        r2 = scan.scan_cell("c0", bbox, CFG, pathlib.Path(t), [], dt.date(2024, 9, 1), dt.date(2026, 4, 20), w.find, rd, w.dem)
+        r2 = scan.scan_cell("c0", bbox, CFG, pathlib.Path(t), [], dt.date(2024, 9, 1), dt.date(2026, 4, 20), w.find, rd, w.dem, occurrence=dry)
         assert not n and [e["id"] for e in r2["events"]] == [e["id"] for e in r["events"]]      # 狀態檔可續用
 
 

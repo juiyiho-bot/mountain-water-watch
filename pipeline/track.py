@@ -7,10 +7,10 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 from PIL import Image
 from scipy import ndimage as nd
-import core, source
+import core, radar, source
 
 HERE = pathlib.Path(__file__).parent
-METHOD = 2                      # 影像處理方法的版本；改雲、陰影或編碼規則時加 1，會重抓全部影像
+METHOD = 3                      # 影像處理方法的版本；改雲、陰影或編碼規則時加 1，會重抓全部影像
 BANDS = ("blue", "green", "red", "nir", "swir16")
 PUBLIC = ("id", "name", "area", "point", "exact", "note", "source", "marks", "period", "bbox")
 
@@ -84,9 +84,9 @@ def measure(folder, dates, zone, th, bad):
     out = {}
     for i, (d, body, ok, big) in enumerate(got):
         near = np.zeros(zone.shape, bool)
-        for j in (i - 1, i + 1):
-            if 0 <= j < len(got) and abs((dt.date.fromisoformat(got[j][0]) - dt.date.fromisoformat(d)).days) <= 60:
-                near |= got[j][1]
+        for e, other, _, _ in got:
+            if abs((dt.date.fromisoformat(e) - dt.date.fromisoformat(d)).days) <= 45:
+                near |= other
         near |= nd.binary_dilation(body, core.BOX, iterations=3) & zone        # 緊貼湖岸的陰影也可能是水
         area, hid = int(body.sum()) * a, int((near & ~ok).sum()) * a
         out[d] = {"area_m2": area, "largest_m2": big * a, "hidden_m2": hid,
@@ -94,7 +94,11 @@ def measure(folder, dates, zone, th, bad):
         if d in bad:
             out[d]["bad"] = bad[d]
         out[d]["solid"] = d not in bad and (area > 0 or out[d]["visible"] >= th["solid_visible"]) and hid <= .2 * (area + hid)
-    return out
+    seen = np.zeros(zone.shape, np.int16)
+    for d, body, _, _ in got:
+        if out[d]["solid"]:
+            seen += body
+    return out, seen
 
 
 def status_of(scenes, th, today):
@@ -121,7 +125,16 @@ def status_of(scenes, th, today):
     return {"code": code, "text": text, "date": last["date"], "area_m2": v, "base_m2": base, "age_days": age, "stale": age > 30}
 
 
-def update_site(site, cfg, out, start, end, find=source.search, reader=source.read_asset, dem=source.read_dem):
+def best_status(scenes, echo, th, today):
+    """光學確認過湖面範圍的湖區，以較新、不受雲和山影影響的雷達判斷現況；其餘用光學。"""
+    usable = [{"date": r["date"], "area_m2": r["area_m2"] if r["area_m2"] >= th["min_lake_m2"] else 0, "solid": True} for r in echo if r["area_m2"] is not None]
+    a, b = status_of(scenes, th, today), status_of(usable, th, today) if usable else None
+    if b and (not a.get("date") or b["date"] >= a["date"]):
+        return {**b, "by": "雷達"}
+    return {**a, "by": "光學"}
+
+
+def update_site(site, cfg, out, start, end, find=source.search, reader=source.read_asset, dem=source.read_dem, rfind=radar.search, rread=radar.read_band):
     th = {**cfg, **site.get("settings", {})}
     folder = out / site["id"]; folder.mkdir(parents=True, exist_ok=True); mf = folder / "site.json"
     g = core.grid_for(site["bbox"])
@@ -133,6 +146,7 @@ def update_site(site, cfg, out, start, end, find=source.search, reader=source.re
     checked, held = old.get("checked", {}), {s["date"] for s in old.get("scenes", [])}
     land = Ground(g, dem, th["site_rel_m"], level=site.get("level"))
     zone = land.valley & focus_mask(g, site["point"], site["radius_m"])
+    keep = nd.binary_dilation(zone, core.BOX, iterations=10)
     days = find(site["bbox"], start.isoformat(), end.isoformat(), th["max_tile_cloud"])
 
     def look(d):
@@ -158,8 +172,9 @@ def update_site(site, cfg, out, start, end, find=source.search, reader=source.re
             print(f"  {d} 讀取失敗，下次重試：{type(e).__name__} {e}"); return False
         v = core.indices(b["green"], b["red"], b["nir"], b["swir16"])
         img = core.encode(*v, core.clouded(scl, seen) & ~core.plain_water(*v, b["green"]), land.shade(source.sun(days[d])), seen)
+        img[~keep] = 0                          # 只留分析範圍附近，控制網站容量
         Image.fromarray(img).save(folder / f"{d}_idx.png", optimize=True)
-        rgb_image(b["red"], b["green"], b["blue"]).save(folder / f"{d}_rgb.jpg", quality=80)
+        rgb_image(b["red"], b["green"], b["blue"]).save(folder / f"{d}_rgb.jpg", quality=72)
         return True
 
     # 每週一張：同週有更清楚的就換掉
@@ -177,17 +192,26 @@ def update_site(site, cfg, out, start, end, find=source.search, reader=source.re
     for f in folder.glob("20*_*"):
         if f.name[:10] not in held:
             f.unlink()
-    m = measure(folder, held, zone, th, off_target(folder, held))
+    m, seen = measure(folder, held, zone, th, off_target(folder, held))
     scenes = [{"date": d, "week": week_of(d), **m[d]} for d in held]
     at = {s["week"]: s["date"] for s in scenes}
     table = [{"week": w, "start": d, "date": at.get(w), "tries": len(by_week.get(w, [])),
               "best": max((v for v, _ in by_week.get(w, [])), default=None)} for w, d in weeks(dt.date.fromisoformat(first), end)]
+    echo = old.get("radar", [])
+    if rfind and site.get("period"):
+        since = dt.date.fromisoformat(first) if not echo else max(start, dt.date.fromisoformat(first))
+        # 成湖後兩期以上光學影像都確認過的水面（只有一期可靠時就用那一期）
+        solid = sum(s["solid"] and s["area_m2"] > 0 for s in scenes)
+        try:
+            echo = radar.update(site, th, out, g, zone, seen >= min(2, max(1, solid)), since, end, echo, rfind, rread)
+        except Exception as e:
+            print(f"  雷達更新失敗，光學結果不受影響：{type(e).__name__} {str(e)[:120]}")
     Image.fromarray((zone * 255).astype(np.uint8)).save(folder / "zone.png")
     meta = {**{k: site[k] for k in PUBLIC if k in site}, "grid": g, "method": METHOD, "zone_m2": int(zone.sum()) * 100,
-            "scenes": scenes, "weeks": table, "status": status_of(scenes, th, end),
+            "scenes": scenes, "radar": echo, "weeks": table, "status": best_status(scenes, echo, th, end),
             "checked": {d: v for d, v in checked.items() if d >= first}}
     mf.write_text(json.dumps(meta, ensure_ascii=False), "utf-8")
-    print(f"  {len(held)} 週有影像，{sum(s['solid'] for s in scenes)} 週可靠；{meta['status']['text']}")
+    print(f"  {len(held)} 週有影像，{sum(s['solid'] for s in scenes)} 週可靠；雷達 {len(echo)} 景；{meta['status']['text']}")
     return meta
 
 
@@ -196,9 +220,9 @@ def write_index(conf, out, demo=False, now=None):
     for s in conf["sites"]:
         f = out / s["id"] / "site.json"
         m = json.loads(f.read_text("utf-8")) if f.exists() else {}
-        sc = m.get("scenes", [])
-        rows.append({**{k: s[k] for k in PUBLIC if k in s}, **{k: s.get("settings", {}).get(k, conf["settings"][k]) for k in ("min_lake_m2", "min_width_px")}, "count": len(sc), "status": m.get("status"),
-                     "peak": max(({"date": q["date"], "area_m2": q["area_m2"]} for q in sc if q["solid"]), key=lambda q: q["area_m2"], default=None)})
+        sc = m.get("scenes", []); sc = [q for q in sc if q["solid"]] + [q for q in m.get("radar", []) if q["area_m2"]]
+        rows.append({**{k: s[k] for k in PUBLIC if k in s}, **{k: s.get("settings", {}).get(k, conf["settings"][k]) for k in ("min_lake_m2", "min_width_px")}, "count": len(m.get("scenes", [])), "radar": len(m.get("radar", [])), "status": m.get("status"),
+                     "peak": max(({"date": q["date"], "area_m2": q["area_m2"]} for q in sc), key=lambda q: q["area_m2"], default=None)})
     now = now or dt.datetime.now(dt.timezone.utc)
     (out / "index.json").write_text(json.dumps({"demo": demo, "generated": now.isoformat(timespec="minutes"),
                                                 "settings": conf["settings"], "sites": rows}, ensure_ascii=False, indent=1), "utf-8")

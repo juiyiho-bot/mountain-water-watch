@@ -2,8 +2,9 @@
  "_說明": "point = [經度, 緯度] WGS84。exact=false 代表只知道大致位置，point 是搜尋中心，第一次更新後要依影像改成實際位置並縮小 bbox、radius_m。level 是湖面高程（公尺），用來修正深谷的陰影計算。marks 是已知事件，畫在曲線上。",
  "settings": {
   "history_days": 1100, "lead_days": 300, "max_tile_cloud": 80, "min_visible": 0.2, "solid_visible": 0.4, "min_width_px": 5,
-  "mndwi_min": 0.15, "ndvi_max": 0.2, "nir_max": 0.22,
+  "mndwi_min": 0.15, "ndvi_max": -0.1, "nir_max": 0.22,
   "min_lake_m2": 3000, "alert_m2": 10000, "site_rel_m": 200,
+  "vh_max": -16, "vh_drop": 3, "sum_drop": 6,
   "scan_rel_m": 90, "relief_m": 250, "scan_min_m2": 10000
  },
  "sites": [

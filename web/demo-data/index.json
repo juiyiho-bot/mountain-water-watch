@@ -1,6 +1,6 @@
 {
  "demo": true,
- "generated": "2026-12-30T01:19+00:00",
+ "generated": "2026-12-30T01:54+00:00",
  "settings": {
   "history_days": 1100,
   "lead_days": 300,
@@ -9,11 +9,14 @@
   "solid_visible": 0.4,
   "min_width_px": 5,
   "mndwi_min": 0.15,
-  "ndvi_max": 0.2,
+  "ndvi_max": -0.1,
   "nir_max": 0.22,
   "min_lake_m2": 3000,
   "alert_m2": 10000,
   "site_rel_m": 200,
+  "vh_max": -16,
+  "vh_drop": 3,
+  "sum_drop": 6,
   "scan_rel_m": 90,
   "relief_m": 250,
   "scan_min_m2": 10000
@@ -57,6 +60,7 @@
    "min_lake_m2": 3000,
    "min_width_px": 5,
    "count": 0,
+   "radar": 0,
    "status": null,
    "peak": null
   },
@@ -102,6 +106,7 @@
    "min_lake_m2": 3000,
    "min_width_px": 5,
    "count": 0,
+   "radar": 0,
    "status": null,
    "peak": null
   },
@@ -139,6 +144,7 @@
    "min_lake_m2": 3000,
    "min_width_px": 5,
    "count": 0,
+   "radar": 0,
    "status": null,
    "peak": null
   },
@@ -172,6 +178,7 @@
    "min_lake_m2": 1500,
    "min_width_px": 3,
    "count": 0,
+   "radar": 0,
    "status": null,
    "peak": null
   },
@@ -209,6 +216,7 @@
    "min_lake_m2": 3000,
    "min_width_px": 5,
    "count": 0,
+   "radar": 0,
    "status": null,
    "peak": null
   },
@@ -242,6 +250,7 @@
    "min_lake_m2": 3000,
    "min_width_px": 5,
    "count": 0,
+   "radar": 0,
    "status": null,
    "peak": null
   },
@@ -275,6 +284,7 @@
    "min_lake_m2": 3000,
    "min_width_px": 5,
    "count": 0,
+   "radar": 0,
    "status": null,
    "peak": null
   },
@@ -312,6 +322,7 @@
    "min_lake_m2": 1500,
    "min_width_px": 3,
    "count": 0,
+   "radar": 0,
    "status": null,
    "peak": null
   },
@@ -345,6 +356,7 @@
    "min_lake_m2": 3000,
    "min_width_px": 5,
    "count": 35,
+   "radar": 0,
    "status": {
     "code": "dry",
     "text": "未見水體",
@@ -352,7 +364,8 @@
     "area_m2": 0.0,
     "base_m2": 0.0,
     "age_days": 6,
-    "stale": false
+    "stale": false,
+    "by": "光學"
    },
    "peak": {
     "date": "2025-09-19",
