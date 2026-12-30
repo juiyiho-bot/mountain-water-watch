@@ -183,9 +183,30 @@ def chip(d, out, find, reader, half=.012):
         d["chips"][k] = p.name
 
 
+def on_land(lon, lat, rings):
+    hit = False
+    for r in rings:
+        for (x0, y0), (x1, y1) in zip(r, r[1:] + r[:1]):
+            if (y0 > lat) != (y1 > lat) and lon < (x1 - x0) * (lat - y0) / (y1 - y0) + x0:
+                hit = not hit
+    return hit
+
+
+def tidy(rows, end):
+    """所有格子一起整理：去掉海面，標出短暫水面和人工初判。"""
+    here = pathlib.Path(__file__).parent; rings = json.loads((here.parent / "web/taiwan.json").read_text("utf-8")); seen = json.loads((here / "reviewed.json").read_text("utf-8"))
+    for c in rows:
+        c["pools"] = [p for p in c.get("pools", []) if p["area_m2"] < 3e7 and on_land(p["lon"], p["lat"], rings)]
+        for e in c["events"]:
+            # 看到不滿三次、而且 40 天內沒有再出現：多半是雨後的濕河床或雲影
+            e["brief"] = len(e["series"]) < 3 and (end - dt.date.fromisoformat(e["last"])).days > 40
+            e["review"] = seen.get(e["id"])
+
+
 def write_scan(out, results, end, cfg):
     f = out / "scan.json"; old = {c["id"]: c for c in (json.loads(f.read_text("utf-8"))["cells"] if f.exists() else [])}
     old.update({r["id"]: r for r in results}); rows = [old[k] for k in sorted(old)]
+    tidy(rows, end)
     used = {n for c in rows for e in c["events"] for n in e.get("chips", {}).values()}
     for p in (out / "chips").glob("*.jpg"):
         if p.name not in used:
@@ -200,6 +221,8 @@ def main():
     a = p.parse_args(); conf = json.loads((here / "sites.json").read_text("utf-8")); cfg = conf["settings"]
     end = dt.datetime.now(dt.timezone.utc).date(); start = end - dt.timedelta(days=cfg["history_days"] + cfg["lead_days"]); t0 = time.time()
     f = a.out / "scan.json"; done = {c["id"]: c["last"] or "" for c in (json.loads(f.read_text("utf-8"))["cells"] if f.exists() else [])}
+    if f.exists():
+        write_scan(a.out, [], end, cfg)
     todo = sorted((c for c in cells() if a.cell in ("", c[0])), key=lambda c: done.get(c[0], "")); results, bad = [], 0
     for i, (cid, bbox) in enumerate(todo):
         if time.time() - t0 > a.minutes * 60:

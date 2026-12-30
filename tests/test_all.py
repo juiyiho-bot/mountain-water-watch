@@ -153,6 +153,12 @@ def test_scan_merges_two_pools():
     assert len(ev) == 1 and ev[0]["first"] == days[a[1]] and ev[0]["series"][-1][1] == 300 * 400, [(e["first"], e["series"][-1]) for e in ev]
 
 
+def test_tidy():
+    ev = lambda i, last, n: {"id": i, "last": last, "series": [["d", 1]] * n}
+    c = [{"pools": [{"lon": 120.91, "lat": 23.86, "area_m2": 9e6}, {"lon": 121.70, "lat": 23.9, "area_m2": 9e6}], "events": [ev("a", "2026-01-01", 2), ev("b", "2026-12-20", 1), ev("c", "2026-01-01", 5)]}]
+    scan.tidy(c, dt.date(2026, 12, 30)); assert [p["lon"] for p in c[0]["pools"]] == [120.91] and [e["brief"] for e in c[0]["events"]] == [True, False, False]
+
+
 def test_config():
     s = CONF["sites"]; assert len({q["id"] for q in s}) == len(s)
     for q in s:

@@ -87,7 +87,7 @@ function sizeAt(o, t) {               // 某一週的狀態：{area, known}；�
   if (o.period) return T(o.period[0]) < t + 7 * DAY && (!o.period[1] || T(o.period[1]) >= t) ? { area: null } : null;
   if (T(o.first) >= t + 7 * DAY || (!o.active && T(o.last) < t)) return null; const q = o.series.filter(s => T(s[0]) < t + 7 * DAY).pop(); return q ? { area: q[1] } : null;
 }
-const events = () => S.scan ? S.scan.cells.flatMap(c => c.events).filter(e => ($('fChannel').checked || e.kind !== 'channel') && (!$('fActive').checked || e.active) && e.peak[1] >= $('fMin').value * 1e4) : [];
+const events = () => S.scan ? S.scan.cells.flatMap(c => c.events).filter(e => ($('fChannel').checked || e.known || !(e.kind === 'channel' || e.brief || e.review)) && (!$('fActive').checked || e.active) && e.peak[1] >= $('fMin').value * 1e4) : [];
 const ends = p => p[1] ? `${p[0]} 至 ${p[1]}` : `${p[0]} 起`;
 function lists() {
   $('known').replaceChildren(...S.index.sites.map(s => { if (s.id === 'demo') return el('button', '看示範湖區的操作介面（模擬資料）', { class: 'plain', onclick: () => openSite('demo') }); const st = s.status, b = el('button', null, { class: 'lake' + (st && !st.stale && ['new', 'grow'].includes(st.code) ? ' hot' : ''), onclick: () => openSite(s.id) }), t = el('b', s.name); t.append(el('span', st ? st.text : '尚無影像')); b.append(t, el('small', st?.date ? `${st.date}，${ha(st.area_m2)}，${st.by || '光學'}${st.stale ? '（影像已超過 30 天）' : ''}` : s.period ? ends(s.period) : s.area)); return b; }));
@@ -95,7 +95,7 @@ function lists() {
   const box = $('events'); box.replaceChildren(); if (!S.scan || !S.scan.cells.length) box.append(el('p', '全臺掃描還沒執行。第一次更新完成後，新出現的水體會列在這裡。', { class: 'hint' })); else if (!ev.length) box.append(el('p', '沒有符合條件的水體。', { class: 'hint' }));
   for (const e of ev.slice(0, 80)) { const b = el('button', null, { class: 'lake' + (e.active && !e.known ? ' hot' : ''), onclick: () => { S.week = Math.max(0, S.weeks.findIndex(w => w + 7 * DAY > T(e.peak[0]))); $('week').value = S.week; const [x, y] = H.toMerc(e.lon, e.lat); S.view = { x, y, r: Math.min(S.view.r, 120) }; island(); card(e, 20, 60); } }), t = el('b', nameOf(e)); t.append(el('span', !e.sure ? '待複驗' : e.active ? '仍有水' : '已消失')); b.append(t, el('small', `${e.first} 首見，最大 ${ha(e.peak[1])}，${e.lat.toFixed(3)}, ${e.lon.toFixed(3)}`)); box.append(b); }
 }
-const nameOf = e => (S.index.demo ? '模擬：' : '') + (S.index.sites.find(s => s.id === e.known)?.name || KIND[e.kind]);
+const nameOf = e => (S.index.demo ? '模擬：' : '') + (S.index.sites.find(s => s.id === e.known)?.name || (e.review ? '初判：' + e.review : e.brief && e.kind === 'new' ? '短暫水面' : KIND[e.kind]));
 function island() {
   const t = S.weeks[S.week]; S.dots = [];
   for (const s of S.index.sites) if (s.id !== 'demo') { const q = sizeAt(s, t); S.dots.push({ o: s, known: true, on: !!q, area: q?.area, p: H.toMerc(...s.point) }); }
