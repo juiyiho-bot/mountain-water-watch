@@ -125,6 +125,14 @@ def status_of(scenes, th, today):
     return {"code": code, "text": text, "date": last["date"], "area_m2": v, "base_m2": base, "age_days": age, "stale": age > 30}
 
 
+def cross_check(scenes, echo):
+    """光學幾乎沒看到水、前後 12 天內的雷達卻多半有三倍以上水面時，那一期光學不算可靠。"""
+    for s in scenes:
+        near = [r["area_m2"] for r in echo if r["area_m2"] is not None and abs((dt.date.fromisoformat(r["date"]) - dt.date.fromisoformat(s["date"])).days) <= 12]
+        if len(near) >= 2 and np.median(near) >= max(2e4, 3 * s["area_m2"]):
+            s["solid"], s["conflict"] = False, float(np.median(near))
+
+
 def best_status(scenes, echo, th, today):
     """光學確認過湖面範圍的湖區，以較新、不受雲和山影影響的雷達判斷現況；其餘用光學。"""
     usable = [{"date": r["date"], "area_m2": r["area_m2"] if r["area_m2"] >= th["min_lake_m2"] else 0, "solid": True} for r in echo if r["area_m2"] is not None]
@@ -205,6 +213,8 @@ def update_site(site, cfg, out, start, end, find=source.search, reader=source.re
             echo = radar.update(site, th, out, g, zone, seen, since, end, echo, rfind, rread)
         except Exception as e:
             print(f"  雷達更新失敗，光學結果不受影響：{type(e).__name__} {str(e)[:120]}")
+    if th.get("status_by") != "光學":
+        cross_check(scenes, echo)
     Image.fromarray((zone * 255).astype(np.uint8)).save(folder / "zone.png")
     meta = {**{k: site[k] for k in PUBLIC if k in site}, "grid": g, "method": METHOD, "zone_m2": int(zone.sum()) * 100,
             "scenes": scenes, "radar": echo, "weeks": table, "status": best_status(scenes, echo, th, end),

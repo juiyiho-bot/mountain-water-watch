@@ -32,7 +32,7 @@ async function picture(d, layer) {
   const base = layer === 'rgb' || layer === 'cls' ? await bits(`${S.root}/${S.site.id}/${d}_rgb.jpg`) : x.createImageData(g.w, g.h), o = base.data;
   if (layer !== 'rgb') {
     const px = await idx(d);
-    if (layer === 'cls') { const k = H.classify(px, S.th), lk = lakeOf(px); for (let i = 0; i < k.length; i++) if (lk[i]) o.set([0, 168, 224], i * 4); else if (k[i] < 3 && ((i % g.w + (i / g.w | 0)) % 4 < 2)) o.set(k[i] === 2 ? [74, 60, 110] : [200, 205, 210], i * 4); }
+    if (layer === 'cls') { const k = H.classify(px, S.th), lk = lakeOf(px); for (let i = 0; i < k.length; i++) if (lk[i]) o.set([0, 168, 224], i * 4); else if ((k[i] === 1 || k[i] === 2) && ((i % g.w + (i / g.w | 0)) % 4 < 2)) o.set(k[i] === 2 ? [74, 60, 110] : [200, 205, 210], i * 4); }
     else { const ch = layer === 'mndwi' ? 0 : 2, lut = Array.from({ length: 256 }, (_, v) => rampAt(layer, H.LUT[layer][v])); for (let i = 0; i < px.length; i += 4) if (px[i]) { o.set(lut[px[i + ch]], i); o[i + 3] = 255; } }
   }
   x.putImageData(base, 0, 0); return c;
@@ -73,10 +73,13 @@ async function openSite(id) {
   for (let i = 0; i < m.length; i++) if (m[i] && !(m[i - 1] && m[i + 1] && m[i - g.w] && m[i + g.w])) im.data.set([255, 210, 63, 255], i * 4); x.putImageData(im, 0, 0); S.edge = c;
   const sc = S.site.scenes; for (const k of ['dateA', 'dateB']) { const o = el('optgroup', null, { label: '光學' }), r = el('optgroup', null, { label: '雷達' }); o.append(...sc.map(s => el('option', `${s.date}${s.solid ? '' : '（部分遮蔽）'}`, { value: s.date }))); r.append(...S.radar.map(s => el('option', `${s.date}（${s.orbit.endsWith('a') ? '升軌' : '降軌'}）`, { value: s.key }))); $(k).replaceChildren(o, ...(S.radar.length ? [r] : [])); }
   const good = sc.filter(s => s.solid), pool = good.length ? good : sc, top = pool.reduce((p, q) => q.area_m2 > p.area_m2 ? q : p), i = pool.indexOf(top);
-  S.b = top.date; S.a = (pool.slice(0, i).reverse().find(s => s.area_m2 < top.area_m2 * .1) || pool[0]).date; $('dateA').value = S.a; $('dateB').value = S.b;
+  S.b = top.date; const born = S.site.period?.[0] || '9'; S.a = (pool.filter(s => s.date < born && s.date < top.date).pop() || pool.slice(0, i).reverse().find(s => s.area_m2 < top.area_m2 * .1) || pool[0]).date; $('dateA').value = S.a; $('dateB').value = S.b;
   // 光學確認過的湖面範圍（外擴 80 公尺），與 radar.py 相同，只用來上色
   S.near = new Uint8Array(g.w * g.h); if (S.radar.length) try { const f = await bits(`${S.root}/${id}/foot.png`); for (let i = 0; i < S.near.length; i++) S.near[i] = f.data[i * 4] > 127 ? 1 : 0; } catch {}
-  bar(); home(); await refresh();
+  bar(); home();
+  let x0 = g.w, x1 = 0, y0 = g.h, y1 = 0, n = 0; for (let i = 0; i < S.near.length; i++) if (S.near[i]) { const X = i % g.w, Y = (i - X) / g.w; n++; x0 = Math.min(x0, X); x1 = Math.max(x1, X); y0 = Math.min(y0, Y); y1 = Math.max(y1, Y); }
+  if (n) { const [w, h] = size(); S.view = { x: g.x0 + (x0 + x1) / 2 * g.res, y: g.y0 - (y0 + y1) / 2 * g.res, r: Math.min(S.view.r, Math.max((x1 - x0 + 60) * g.res / w, (y1 - y0 + 60) * g.res / h) * 1.15) }; }   // 先放大到湖區
+  await refresh();
 }
 // ---- 全臺 ----
 function sizeAt(o, t) {               // 某一週的狀態：{area, known}；沒有水體回傳 null
@@ -196,7 +199,7 @@ function siteChart() {
   svg('path', { class: 'rl', d: rd.map((q, i) => (i && T(q.date) - T(rd[i - 1].date) <= 45 * DAY ? 'L' : 'M') + X(T(q.date)).toFixed(1) + ' ' + Y(q.area_m2).toFixed(1)).join('') });
   for (const q of rd) { const x = X(T(q.date)), y = Y(q.area_m2), p = svg('path', { class: 'rd', d: `M${x - 4} ${y + 3.5}h8l-4-7z` }), t = document.createElementNS('http://www.w3.org/2000/svg', 'title'); t.textContent = `${q.date} 雷達 ${ha(q.area_m2)}`; p.append(t); p.addEventListener('click', () => setDate('b', q.key)); }
   const good = d.filter(q => q.solid); svg('path', { class: 'l', d: good.map((q, i) => (i && T(q.date) - T(good[i - 1].date) <= 45 * DAY ? 'L' : 'M') + X(T(q.date)).toFixed(1) + ' ' + Y(q.area_m2).toFixed(1)).join('') });
-  for (const q of d) { svg('circle', { class: 'd' + (q.solid ? '' : ' weak'), cx: X(T(q.date)), cy: Y(q.area_m2), r: 4.5 }); const c = svg('circle', { class: 'hit', cx: X(T(q.date)), cy: Y(q.area_m2), r: 12 }), t = document.createElementNS('http://www.w3.org/2000/svg', 'title'); t.textContent = `${q.date} 湖面 ${ha(q.area_m2)}${q.hidden_m2 ? '，另有約 ' + ha(q.hidden_m2) + ' 可能被遮住' : ''}${q.bad ? '，' + q.bad : ''}`; c.append(t); c.addEventListener('click', () => setDate('b', q.date)); }
+  for (const q of d) { svg('circle', { class: 'd' + (q.solid ? '' : ' weak'), cx: X(T(q.date)), cy: Y(q.area_m2), r: 4.5 }); const c = svg('circle', { class: 'hit', cx: X(T(q.date)), cy: Y(q.area_m2), r: 12 }), t = document.createElementNS('http://www.w3.org/2000/svg', 'title'); t.textContent = `${q.date} 湖面 ${ha(q.area_m2)}${q.hidden_m2 ? '，另有約 ' + ha(q.hidden_m2) + ' 可能被遮住' : ''}${q.bad ? '，' + q.bad : ''}${q.conflict ? '；雷達同期約 ' + ha(q.conflict) + '，光學可能漏判' : ''}`; c.append(t); c.addEventListener('click', () => setDate('b', q.date)); }
   $('chartNote').textContent = S.custom ? '依目前門檻重算（公頃）' : '公頃。藍點：光學（空心為部分遮蔽）；橘三角：雷達；底部灰線：沒有光學影像的週';
 }
 function islandChart() {

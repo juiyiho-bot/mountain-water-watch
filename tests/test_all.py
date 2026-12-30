@@ -112,6 +112,12 @@ def test_status():
     assert [f(0, 0, 0, 0), f(0, 0, 0, 5e4), f(5e4, 5e4, 5e4, 9e4), f(9e4, 9e4, 9e4, 2e4), f(9e4, 9e4, 0), f(9e4, 9.1e4, 9e4)] == ["dry", "new", "grow", "shrink", "gone", "steady"]
 
 
+def test_cross_check():
+    s = [{"date": "2026-08-07", "area_m2": 0.0, "solid": True}, {"date": "2026-09-11", "area_m2": 9.6e4, "solid": True}]
+    track.cross_check(s, [{"date": d, "area_m2": 1e5} for d in ("2026-08-03", "2026-08-09", "2026-09-05", "2026-09-17")])
+    assert [q["solid"] for q in s] == [False, True] and s[0]["conflict"] == 1e5
+
+
 def test_scan_finds_lake_once():
     bbox = [121.15, 23.45, 121.25, 23.55]; days = every("2024-09-01", "2026-04-20", 14); days["2025-08-17"] = .6
     w = world.World(days)
