@@ -6,6 +6,7 @@
 """
 import datetime as dt, time, urllib.parse, warnings
 import numpy as np
+from concurrent.futures import ThreadPoolExecutor
 from PIL import Image
 from scipy import ndimage as nd
 import core, source
@@ -108,15 +109,25 @@ def update(site, th, out, g, zone, foot, start, end, old, find=search, reader=re
         scenes = {k: v for k, v in first.items() if k[0] >= start.isoformat()}
     else:
         ref, scenes = saved, find(site["bbox"], start.isoformat(), end.isoformat())
-    have = {r["key"]: r for r in old}
+    have, jobs = {r["key"]: r for r in old}, []
     for (day, orb, sat), items in scenes.items():
         key = f"r{day}_{orb}_{sat}"; base = ref.get(f"{orb}_{sat}", ref.get(f"{orb}_*"))
-        if key in have or base is None:
-            continue
+        if key not in have and base is not None:
+            jobs.append((key, day, orb, sat, base, items))
+
+    def fetch(job):
         try:
-            now = load(items, g, reader)
+            return job, load(job[5], g, reader)
         except Exception as e:
-            print(f"  雷達 {day} 讀取失敗，下次重試：{type(e).__name__} {str(e)[:80]}"); continue
+            print(f"  雷達 {job[1]} 讀取失敗，下次重試：{type(e).__name__} {str(e)[:80]}"); return job, None
+    if reader is read_band:
+        token()
+    with ThreadPoolExecutor(8) as pool:
+        ready = pool.map(fetch, jobs) if jobs else []
+        ready = list(ready)
+    for (key, day, orb, sat, base, _), now in ready:
+        if now is None:
+            continue
         seen = ~np.isnan(now[1]) & ~np.isnan(base[1])
         if not zone.any() or seen[zone].mean() < .9:
             continue
