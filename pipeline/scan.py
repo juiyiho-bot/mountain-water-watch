@@ -90,15 +90,16 @@ def detect(dates, valid, wet, spot, shape, cfg, since):
     return events
 
 
-def describe(e, cid, g, sites):
+def describe(e, cid, g, sites, occ):
     m = e["mask"]; width = 2 * float(nd.distance_transform_edt(np.pad(m, 1)).max()) * g["px_m"]
     ys, xs = np.nonzero(m); k = int(np.argmin((xs - xs.mean()) ** 2 + (ys - ys.mean()) ** 2))
     lon, lat = core.px_ll(g, xs[k], ys[k]); peak = max(e["series"], key=lambda q: q[1])
     known = next((s["id"] for s in sites if math.hypot((s["point"][0] - lon) * 101.8, (s["point"][1] - lat) * 110.9) * 1000 <= s["radius_m"]), None)
-    kind = "expand" if e["old"] else "channel" if width < 85 else "new"
+    bed = float((occ[m] >= 2).mean())                         # 1984–2021 年就出現過水面的比例
+    kind = "channel" if width < 85 or bed >= .3 else "expand" if e["old"] else "new"
     return {"id": f"{cid}-{e['first'].replace('-', '')}-{round(lon * 1e4) % 10000:04d}{round(lat * 1e4) % 10000:04d}", "cell": cid,
             "lon": round(lon, 5), "lat": round(lat, 5), "kind": kind, "known": known, "first": e["first"], "last": e["series"][-1][0],
-            "seen": e["seen"], "active": e["now"] >= .3, "sure": bool(e["sure"]), "peak": peak, "width_m": round(width), "series": e["series"]}
+            "seen": e["seen"], "active": e["now"] >= .3, "sure": bool(e["sure"]), "peak": peak, "width_m": round(width), "bed": round(bed, 2), "series": e["series"]}
 
 
 def scan_cell(cid, bbox, cfg, out, sites, start, end, find=source.search, reader=source.read_asset, dem=source.read_dem, chips=True, occurrence=source.read_occurrence):
@@ -109,7 +110,7 @@ def scan_cell(cid, bbox, cfg, out, sites, start, end, find=source.search, reader
     land = track.Ground(g, dem, cfg["scan_rel_m"], relief=cfg["relief_m"]); spot = np.flatnonzero(land.valley)
     if len(spot) < .01 * shape[0] * shape[1]:                   # 平原或海面
         skip.parent.mkdir(parents=True, exist_ok=True); skip.write_text(str(METHOD)); return None
-    still = core.standing(occurrence(g), 20.0); wide = nd.label(still, core.BOX)[0]
+    occ = occurrence(g); still = core.standing(occ, 20.0); wide = nd.label(still, core.BOX)[0]
     pools = [{"lon": round(lo, 4), "lat": round(la, 4), "area_m2": int((wide == k).sum()) * 400}
              for k, (r, c) in enumerate(nd.center_of_mass(still, wide, range(1, wide.max() + 1)), 1) for lo, la in [core.px_ll(g, c, r)]] if still.any() else []
     old = load_state(f)
@@ -153,7 +154,7 @@ def scan_cell(cid, bbox, cfg, out, sites, start, end, find=source.search, reader
     raw = detect(dates, valid, wet, spot, shape, cfg, (end - dt.timedelta(days=cfg["history_days"])).isoformat())
     events = []
     for e in raw:
-        d = describe(e, cid, g, sites); clear = [q for q, s in zip(dates, e["share"]) if s >= .9]
+        d = describe(e, cid, g, sites, occ); clear = [q for q, s in zip(dates, e["share"]) if s >= .9]
         d["before"] = next((q for q in reversed(clear) if q < d["first"] and (dt.date.fromisoformat(d["first"]) - dt.date.fromisoformat(q)).days >= 10), None)
         size = dict(map(tuple, d["series"])); d["after"] = max((q for q in clear if q in size), key=lambda q: size[q], default=d["peak"][0])
         events.append(d)

@@ -4,7 +4,7 @@ const el = (t, txt, attr = {}) => { const e = document.createElement(t); if (txt
 const T = d => Date.parse(d + 'T00:00Z'), ha = m => m == null ? '–' : (m / 1e4).toFixed(1) + ' 公頃', iso = t => new Date(t).toISOString().slice(0, 10);
 const say = t => { $('msg').textContent = t; }, probe = document.body.appendChild(document.createElement('i')), css = k => { probe.style.color = `var(${k})`; return getComputedStyle(probe).color; }; probe.hidden = true;
 const safe = u => /^https:\/\//.test(u || '') ? u : null;
-const KIND = { new: '新生水體', expand: '既有水體擴張', channel: '疑似河道擺動' };
+const KIND = { new: '新生水體', expand: '既有水體擴張', channel: '河床水面變動' };
 const LAYERS = { cls: ['水體判釋', '湖面與遮蔽'], rgb: ['自然色', 'RGB'], mndwi: ['水體指標', 'MNDWI'], nir: ['近紅外', '反射率'] };
 const RAMP = { mndwi: [[-.6, [120, 84, 48]], [0, [238, 232, 214]], [.3, [92, 180, 208]], [.8, [8, 62, 120]]], nir: [[0, [10, 20, 40]], [.2, [120, 130, 120]], [.45, [246, 240, 210]]] };
 const rampAt = (k, v) => { const r = RAMP[k]; let i = 1; while (i < r.length - 1 && v > r[i][0]) i++; const t = Math.min(1, Math.max(0, (v - r[i - 1][0]) / (r[i][0] - r[i - 1][0]))); return r[i - 1][1].map((c, j) => c + (r[i][1][j] - c) * t); };
