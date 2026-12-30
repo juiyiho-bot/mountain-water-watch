@@ -95,7 +95,7 @@ def read_dem(g):
     from rasterio.errors import RasterioIOError
     import core
     w, n = core.to_ll(g["x0"], g["y0"]); e, s = core.to_ll(g["x0"] + g["w"] * g["res"], g["y0"] - g["h"] * g["res"])
-    out = np.zeros((g["h"], g["w"]), "float32"); got = 0
+    out = np.zeros((g["h"], g["w"]), "float32")
     for la in range(math.floor(s), math.floor(n) + 1):
         for lo in range(math.floor(w), math.floor(e) + 1):
             name = f"Copernicus_DSM_COG_10_N{la:02d}_00_E{lo:03d}_00_DEM"
@@ -105,9 +105,7 @@ def read_dem(g):
                 if not missing(DEM.format(name)):          # 連線失敗不能當成海面
                     raise
                 continue
-            out = np.where(a > -9000, a, out); got += 1
-    if not got:
-        raise RuntimeError("找不到地形資料")
+            out = np.where(a > -9000, a, out)
     return out
 
 
