@@ -1,0 +1,17 @@
+name: 掃描測試
+on: {push: {branches: [radar-test]}}
+permissions: {contents: write}
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -q -r pipeline/requirements.txt
+      - run: |
+          for c in c1212_236 c1208_238; do time python -u pipeline/scan.py --out rd --cell $c; done
+      - run: |
+          cd rd && git init -q -b radar-samples && git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A && git commit -qm "掃描測試結果" && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" radar-samples
