@@ -40,7 +40,7 @@ def save_state(f, dates, valid, wet, n, tried):
     tmp.replace(f)
 
 
-def detect(dates, valid, wet, spot, shape, cfg, since):
+def detect(dates, valid, wet, spot, shape, cfg, since, lasting=None):
     """逐日走過歷次觀測，回傳事件。spot 是谷底像元在格網裡的一維位置。
     新水體像元：最近兩次有效觀測都是水，而且開始積水前一年內水面比例不到一成（至少四次觀測）。"""
     n = len(spot); day = np.array([dt.date.fromisoformat(d).toordinal() for d in dates])
@@ -74,6 +74,8 @@ def detect(dates, valid, wet, spot, shape, cfg, since):
         if d < since or v.mean() < .05:
             continue
         steady = grid((cn >= 4) & (cw >= .5 * cn) & ~fresh)
+        if lasting is not None:                                # 幾個月前才形成的湖不算既有水體
+            steady &= lasting
         recent = fresh & (day[t] - seen_at <= 75)
         link(d, grid(recent & (run >= 2)), True)
         if t == len(dates) - 1 or day[-1] - day[t] <= 20:     # 最新影像只看到一次的，列為待複驗
@@ -151,7 +153,7 @@ def scan_cell(cid, bbox, cfg, out, sites, start, end, find=source.search, reader
     valid, wet = np.array([rows[d][0] for d in dates]), np.array([rows[d][1] for d in dates])
     save_state(f, dates, valid, wet, len(spot), tried)
     wet = wet & ~still.ravel()[spot]                            # 水庫與天然湖不列入
-    raw = detect(dates, valid, wet, spot, shape, cfg, (end - dt.timedelta(days=cfg["history_days"])).isoformat())
+    raw = detect(dates, valid, wet, spot, shape, cfg, (end - dt.timedelta(days=cfg["history_days"])).isoformat(), occ >= 10)
     events = []
     for e in raw:
         d = describe(e, cid, g, sites, occ); clear = [q for q, s in zip(dates, e["share"]) if s >= .9]
