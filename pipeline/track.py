@@ -74,7 +74,7 @@ def off_target(folder, dates):
     return bad
 
 
-def measure(folder, dates, zone, th, bad):
+def measure(folder, dates, zone, th, bad, since=""):
     """各期湖面積，以及被雲或陰影遮住、但前後期是湖面的面積。"""
     a = 100.0; got = []
     for d in dates:
@@ -96,9 +96,9 @@ def measure(folder, dates, zone, th, bad):
         out[d]["solid"] = d not in bad and (area > 0 or out[d]["visible"] >= th["solid_visible"]) and hid <= .2 * (area + hid)
     seen = np.zeros(zone.shape, np.int16)
     for d, body, _, _ in got:
-        if out[d]["solid"]:
+        if d >= since and d not in bad:           # 部分被遮的影像，看得到的水面仍然算數
             seen += body
-    return out, seen
+    return out, seen >= min(2, seen.max(initial=1))
 
 
 def status_of(scenes, th, today):
@@ -129,7 +129,7 @@ def best_status(scenes, echo, th, today):
     """光學確認過湖面範圍的湖區，以較新、不受雲和山影影響的雷達判斷現況；其餘用光學。"""
     usable = [{"date": r["date"], "area_m2": r["area_m2"] if r["area_m2"] >= th["min_lake_m2"] else 0, "solid": True} for r in echo if r["area_m2"] is not None]
     a, b = status_of(scenes, th, today), status_of(usable, th, today) if usable else None
-    if b and (not a.get("date") or b["date"] >= a["date"]):
+    if b and th.get("status_by") != "光學" and (not a.get("date") or b["date"] >= a["date"]):
         return {**b, "by": "雷達"}
     return {**a, "by": "光學"}
 
@@ -192,7 +192,7 @@ def update_site(site, cfg, out, start, end, find=source.search, reader=source.re
     for f in folder.glob("20*_*"):
         if f.name[:10] not in held:
             f.unlink()
-    m, seen = measure(folder, held, zone, th, off_target(folder, held))
+    m, seen = measure(folder, held, zone, th, off_target(folder, held), site.get("period", [""])[0])
     scenes = [{"date": d, "week": week_of(d), **m[d]} for d in held]
     at = {s["week"]: s["date"] for s in scenes}
     table = [{"week": w, "start": d, "date": at.get(w), "tries": len(by_week.get(w, [])),
@@ -200,10 +200,9 @@ def update_site(site, cfg, out, start, end, find=source.search, reader=source.re
     echo = old.get("radar", [])
     if rfind and site.get("period"):
         since = dt.date.fromisoformat(first) if not echo else max(start, dt.date.fromisoformat(first))
-        # 成湖後兩期以上光學影像都確認過的水面（只有一期可靠時就用那一期）
-        solid = sum(s["solid"] and s["area_m2"] > 0 for s in scenes)
+        # seen：成湖後至少兩期光學影像都看到的水面（只看到一期時就用那一期）
         try:
-            echo = radar.update(site, th, out, g, zone, seen >= min(2, max(1, solid)), since, end, echo, rfind, rread)
+            echo = radar.update(site, th, out, g, zone, seen, since, end, echo, rfind, rread)
         except Exception as e:
             print(f"  雷達更新失敗，光學結果不受影響：{type(e).__name__} {str(e)[:120]}")
     Image.fromarray((zone * 255).astype(np.uint8)).save(folder / "zone.png")
