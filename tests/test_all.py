@@ -138,6 +138,15 @@ def test_scan_reservoir_and_pending():
     assert k == {(True, True): days[late[1]], (False, False): days[-1]}, [(e["first"], e["old"], e["sure"], int(e["mask"].sum())) for e in ev]
 
 
+def test_scan_merges_two_pools():
+    """先是兩塊分開的水面，後來連成一片：要合併成一件，而且不能當掉。"""
+    days = sorted(every("2024-01-01", "2026-06-01", 10)); n = len(days); wet = np.zeros((n, 60, 60), bool)
+    a, b = ([i for i, d in enumerate(days) if d >= q] for q in ("2025-09-01", "2026-02-01"))
+    wet[a, 10:20, 5:15] = True; wet[a, 10:20, 25:35] = True; wet[b, 10:20, 5:35] = True
+    ev = scan.detect(days, np.ones((n, 3600), bool), wet.reshape(n, -1), np.arange(3600), (60, 60), CFG, "2025-01-01")
+    assert len(ev) == 1 and ev[0]["first"] == days[a[1]] and ev[0]["series"][-1][1] == 300 * 400, [(e["first"], e["series"][-1]) for e in ev]
+
+
 def test_config():
     s = CONF["sites"]; assert len({q["id"] for q in s}) == len(s)
     for q in s:

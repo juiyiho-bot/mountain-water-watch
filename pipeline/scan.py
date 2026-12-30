@@ -57,7 +57,7 @@ def detect(dates, valid, wet, spot, shape, cfg, since):
             if hit:
                 e = hit[0]
                 for o in hit[1:]:                       # 兩塊水面連成一片
-                    e["mask"] |= o["mask"]; e["series"] += o["series"]; e["first"] = min(e["first"], o["first"]); events.remove(o)
+                    e["mask"] |= o["mask"]; e["series"] += o["series"]; e["first"] = min(e["first"], o["first"]); events[:] = [q for q in events if q is not o]
                 e["mask"] |= m; e["sure"] |= sure
             else:
                 e = {"mask": m.copy(), "first": d, "series": [], "sure": sure, "old": False}; events.append(e)
